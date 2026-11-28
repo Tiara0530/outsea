@@ -879,3 +879,39 @@ section.login-card {
   font-family: inherit;
 }
 
+
+/* ---- 正式版新增：启动页 / 未读角标 / 已支付信息 ---- */
+.boot-screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.boot-screen p {
+  margin: 0;
+  color: #6b7280;
+}
+
+.thread-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.paid-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

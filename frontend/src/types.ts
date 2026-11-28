@@ -1,3 +1,13 @@
+export type Role = 'buyer' | 'supplier'
+
+export interface User {
+  id: string
+  account: string
+  name: string
+  role: Role
+  detail: string
+}
+
 export interface Demand {
   id: string
   buyerId: string
@@ -19,6 +29,7 @@ export interface Supply {
   moq: number
   stock: number
   leadTime: number
+  status?: string
 }
 
 export interface MatchItem {
@@ -39,27 +50,52 @@ export interface MatchResult {
   recommendedGroup: string[]
 }
 
+export interface ConnectionItem {
+  supplyId: string
+  supplierId: string
+  category: string
+  specs: string
+  unitPrice: number
+  quantity: number
+  subtotal: number
+}
+
+export type ConnectionStatus = 'connected' | 'paid' | 'cancelled'
+
 export interface Connection {
   id: string
   demandId: string
+  buyerId: string
   supplyIds: string[]
-  status: string
-  skippedCategories?: string[]
-}
-
-export type Role = 'buyer' | 'supplier'
-
-export interface User {
-  id: string
-  name: string
-  role: Role
-  detail: string
+  skippedCategories: string[]
+  status: ConnectionStatus
+  totalAmount: number
+  items: ConnectionItem[]
+  createdAt: string | null
+  paidAt: string | null
+  paymentMethod: string | null
+  txnNo: string | null
 }
 
 export interface Message {
+  id: string
+  conversationId: string
+  seq: number
   senderId: string
   text: string
-  at: string
+  at: string | null
+}
+
+export interface Conversation {
+  id: string
+  connectionId: string
+  demandId: string
+  buyerId: string
+  supplierId: string
+  categories: string[]
+  unreadCount: number
+  lastMessage: Message | null
+  updatedAt: string | null
 }
 
 export interface ThreadRef {

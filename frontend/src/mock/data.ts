@@ -1,15 +1,17 @@
-import type { Demand, Supply, User } from '../types'
+import type { Demand, User } from '../types'
 
+// 演示账号列表仅用于登录页快捷填充；真实校验在后端 /auth/login。
 export const USERS: User[] = [
-  { id: 'jia', name: '甲', role: 'buyer', detail: '需求方 · 采购主机' },
-  { id: 'a', name: '供应商 a', role: 'supplier', detail: '主板 · 深圳' },
-  { id: 'b', name: '供应商 b', role: 'supplier', detail: '显卡 · 东莞' },
-  { id: 'c', name: '供应商 c', role: 'supplier', detail: 'CPU · 上海' },
-  { id: 'd', name: '供应商 d', role: 'supplier', detail: '电源 · 广州' },
-  { id: 'e', name: '供应商 e', role: 'supplier', detail: '内存 · 深圳' },
-  { id: 'f', name: '供应商 f', role: 'supplier', detail: 'CPU · 苏州' },
+  { id: 'jia', account: 'jia', name: '甲', role: 'buyer', detail: '需求方 · 采购主机' },
+  { id: 'a', account: 'a', name: '供应商 a', role: 'supplier', detail: '主板 · 深圳' },
+  { id: 'b', account: 'b', name: '供应商 b', role: 'supplier', detail: '显卡 · 东莞' },
+  { id: 'c', account: 'c', name: '供应商 c', role: 'supplier', detail: 'CPU · 上海' },
+  { id: 'd', account: 'd', name: '供应商 d', role: 'supplier', detail: '电源 · 广州' },
+  { id: 'e', account: 'e', name: '供应商 e', role: 'supplier', detail: '内存 · 深圳' },
+  { id: 'f', account: 'f', name: '供应商 f', role: 'supplier', detail: 'CPU · 苏州' },
 ]
 
+// 需求发布表单的预填演示数据（真实需求由后端生成）。
 export const DEMAND_JIA: Demand = {
   id: 'D001',
   buyerId: 'jia',
@@ -26,16 +28,3 @@ export const DEMAND_JIA: Demand = {
   budget: 50000,
   deadline: '2026-12-20',
 }
-
-export const INITIAL_SUPPLIES: Supply[] = [
-  { id: 'S001', supplierId: 'a', category: '主板', specs: 'ATX B760', origin: '深圳', price: 150, moq: 50, stock: 300, leadTime: 10 },
-  { id: 'S006', supplierId: 'a2', category: '主板', specs: 'M-ATX B660', origin: '东莞', price: 120, moq: 50, stock: 200, leadTime: 18 },
-  { id: 'S002', supplierId: 'b', category: '显卡', specs: 'RTX 4060 8G', origin: '东莞', price: 280, moq: 20, stock: 200, leadTime: 8 },
-  { id: 'S007', supplierId: 'b2', category: '显卡', specs: 'RTX 4070 12G', origin: '深圳', price: 420, moq: 20, stock: 100, leadTime: 9 },
-  { id: 'S003', supplierId: 'c', category: 'CPU', specs: 'i7-13700 LGA1700', origin: '上海', price: 320, moq: 10, stock: 150, leadTime: 12 },
-  { id: 'S008', supplierId: 'c2', category: 'CPU', specs: 'i9-13900 LGA1700', origin: '上海', price: 480, moq: 10, stock: 80, leadTime: 10 },
-  { id: 'S004', supplierId: 'd', category: '电源', specs: '750W 金牌', origin: '广州', price: 60, moq: 100, stock: 500, leadTime: 6 },
-  { id: 'S009', supplierId: 'd2', category: '电源', specs: '650W 铜牌', origin: '广州', price: 45, moq: 200, stock: 600, leadTime: 20 },
-  { id: 'S005', supplierId: 'e', category: '内存', specs: 'DDR5 32G', origin: '深圳', price: 90, moq: 50, stock: 400, leadTime: 7 },
-  { id: 'S010', supplierId: 'e2', category: '内存', specs: 'DDR4 32G', origin: '深圳', price: 70, moq: 100, stock: 500, leadTime: 25 },
-]

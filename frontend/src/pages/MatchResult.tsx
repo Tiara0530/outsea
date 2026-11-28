@@ -6,7 +6,7 @@ interface Props {
   result: MatchResultData
   onBack: () => void
   onRematch: () => void
-  onConnect: (supplyIds: string[], skippedCategories: string[]) => void
+  onConnect: (supplyIds: string[], skippedCategories: string[]) => Promise<void>
 }
 
 const DIM_LABELS: Array<[keyof MatchItem['dimensions'], string]> = [

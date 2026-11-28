@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { SupplyInput } from '../api/client'
 import type { Connection, Demand, Supply, User } from '../types'
 
 interface Props {
@@ -6,7 +7,7 @@ interface Props {
   supplies: Supply[]
   connections: Connection[]
   demands: Demand[]
-  onAdd: (fields: Omit<Supply, 'id'>) => void
+  onAdd: (fields: SupplyInput) => Promise<void>
   onMessage: (connectionId: string, supplierId: string) => void
 }
 
@@ -35,7 +36,7 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
     setError('')
     setSubmitting(true)
     try {
-      await onAdd({ supplierId: currentUser.id, category: category.trim(), specs: specs.trim(), origin, price, moq, stock, leadTime })
+      await onAdd({ category: category.trim(), specs: specs.trim(), origin, price, moq, stock, leadTime })
       setNotice(`${currentUser.id} · ${category.trim()} 已上架。需求方「重新匹配」后即可看到该供给。`)
     } finally {
       setSubmitting(false)

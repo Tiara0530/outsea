@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { DemandInput } from '../api/client'
 import type { Demand } from '../types'
 
 interface ComponentRow {
@@ -8,7 +9,7 @@ interface ComponentRow {
 
 interface Props {
   initial: Demand
-  onPublish: (fields: Omit<Demand, 'id'>) => void
+  onPublish: (fields: DemandInput) => Promise<void>
 }
 
 export default function BuyerHome({ initial, onPublish }: Props) {
@@ -39,7 +40,7 @@ export default function BuyerHome({ initial, onPublish }: Props) {
     setError('')
     setSubmitting(true)
     try {
-      await onPublish({ buyerId, product, components, quantity, deliveryAddress, budget, deadline })
+      await onPublish({ product, components, quantity, deliveryAddress, budget, deadline })
     } finally {
       setSubmitting(false)
     }

@@ -1,47 +1,50 @@
 import { useState } from 'react'
-import type { Connection, Demand, Supply } from '../types'
+import { api } from '../api/client'
+import { connectionTotal } from '../lib/connection'
+import { formatMoney } from '../lib/format'
+import type { Connection } from '../types'
 
 interface Props {
   connection: Connection
-  demand?: Demand
-  supplies: Supply[]
-  onSuccess: (connectionId: string) => void
+  onPaid: (connection: Connection) => void
   onBack: () => void
 }
 
 const METHODS = ['支付宝', '微信支付', '对公转账']
 
-export default function Payment({ connection, demand, supplies, onSuccess, onBack }: Props) {
+export default function Payment({ connection, onPaid, onBack }: Props) {
   const [method, setMethod] = useState(METHODS[0])
   const [paying, setPaying] = useState(false)
-  const [done, setDone] = useState(false)
-  const [txnId, setTxnId] = useState('')
+  const [error, setError] = useState('')
+  const [paid, setPaid] = useState<Connection | null>(null)
 
-  const items = connection.supplyIds
-    .map((id) => supplies.find((s) => s.id === id))
-    .filter((s): s is Supply => Boolean(s))
-  const total = items.reduce((sum, s) => sum + s.price * (demand?.quantity || 1), 0)
+  const items = connection.items || []
+  const total = connectionTotal(connection)
 
-  function pay() {
+  async function pay() {
     setPaying(true)
-    setTimeout(() => {
-      setTxnId(`PAY${Date.now().toString().slice(-8)}`)
+    setError('')
+    try {
+      const updated = await api.payConnection(connection.id, method)
+      setPaid(updated)
+      onPaid(updated)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '支付失败，请稍后重试')
+    } finally {
       setPaying(false)
-      setDone(true)
-      onSuccess(connection.id)
-    }, 800)
+    }
   }
 
-  if (done) {
+  if (paid) {
     return (
       <div className="page">
         <div className="card pay-success">
           <div className="pay-check">✓</div>
           <h2>支付成功（演示）</h2>
           <p>
-            意向单 {connection.id} · {method} · <strong>¥{total.toLocaleString()}</strong>
+            意向单 {paid.id} · {paid.paymentMethod} · <strong>{formatMoney(paid.totalAmount)}</strong>
           </p>
-          <p className="hint">支付流水号：{txnId}（模拟生成，未发生真实交易）</p>
+          <p className="hint">支付流水号：{paid.txnNo}（服务端模拟生成，未发生真实交易）</p>
           <button className="primary-btn" onClick={onBack}>
             返回意向单
           </button>
@@ -52,15 +55,16 @@ export default function Payment({ connection, demand, supplies, onSuccess, onBac
 
   return (
     <div className="page">
-      <div className="demo-tip">收银台为演示页面：选择支付方式后点击确认支付即可模拟完成，不产生真实交易。</div>
+      <div className="demo-tip">
+        收银台为演示页面：选择支付方式后点击确认支付即可模拟完成，支付状态会写入意向单，刷新不丢失。
+      </div>
       <section className="card">
         <div className="connection-head">
           <h2>收银台</h2>
           <span className="hint">意向单 {connection.id}</span>
         </div>
         <p>
-          {demand ? `${demand.product} × ${demand.quantity}` : '需求信息缺失'} · 供应商{' '}
-          {items.map((s) => s.supplierId).join('、')}
+          共 {items.length} 条供给 · 供应商 {[...new Set(items.map((item) => item.supplierId))].join('、')}
         </p>
         <table className="table">
           <thead>
@@ -73,36 +77,44 @@ export default function Payment({ connection, demand, supplies, onSuccess, onBac
             </tr>
           </thead>
           <tbody>
-            {items.map((s) => (
-              <tr key={s.id}>
-                <td>{s.supplierId}</td>
-                <td>{s.category}</td>
-                <td>¥{s.price}</td>
-                <td>{demand?.quantity || 1}</td>
-                <td>¥{(s.price * (demand?.quantity || 1)).toLocaleString()}</td>
+            {items.map((item) => (
+              <tr key={item.supplyId}>
+                <td>{item.supplierId}</td>
+                <td>{item.category}</td>
+                <td>{formatMoney(item.unitPrice)}</td>
+                <td>{item.quantity}</td>
+                <td>{formatMoney(item.subtotal)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="connection-total">应付金额：¥{total.toLocaleString()}</p>
+        <p className="connection-total">应付金额：{formatMoney(total)}</p>
       </section>
 
       <section className="card">
         <h2>支付方式</h2>
         <div className="pay-methods">
-          {METHODS.map((m) => (
-            <div key={m} className={`pay-method ${method === m ? 'selected' : ''}`} role="button" tabIndex={0} onClick={() => setMethod(m)} onKeyDown={(e) => e.key === 'Enter' && setMethod(m)}>
-              <input type="radio" name="pay-method" checked={method === m} readOnly />
-              {m}
+          {METHODS.map((item) => (
+            <div
+              key={item}
+              className={`pay-method ${method === item ? 'selected' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => setMethod(item)}
+              onKeyDown={(e) => e.key === 'Enter' && setMethod(item)}
+            >
+              <input type="radio" name="pay-method" checked={method === item} readOnly />
+              {item}
             </div>
           ))}
         </div>
+        {error && <div className="error-bar">{error}</div>}
         <div className="pay-actions">
           <button className="secondary-btn" onClick={onBack}>
             返回意向单
           </button>
-          <button className="primary-btn" onClick={pay} disabled={paying}>
-            {paying ? '支付处理中…' : `确认支付 ¥${total.toLocaleString()}`}
+          <button className="primary-btn" onClick={() => void pay()} disabled={paying}>
+            {paying ? '支付处理中…' : `确认支付 ${formatMoney(total)}`}
           </button>
         </div>
       </section>

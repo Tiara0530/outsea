@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Login from './pages/Login'
 import BuyerHome from './pages/BuyerHome'
 import MatchResult from './pages/MatchResult'
@@ -7,9 +7,9 @@ import Connections from './pages/Connections'
 import Messages from './pages/Messages'
 import Payment from './pages/Payment'
 import { DEMAND_JIA } from './mock/data'
-import { api } from './api/client'
-import { threadKey } from './types'
-import type { Connection, Demand, MatchResult as MatchResultData, Message, Supply, User } from './types'
+import { api, ApiError } from './api/client'
+import type { DemandInput, SupplyInput } from './api/client'
+import type { Connection, Demand, MatchResult as MatchResultData, Supply, ThreadRef, User } from './types'
 
 type View = 'publish' | 'match' | 'connections' | 'home' | 'messages' | 'payment'
 
@@ -17,59 +17,109 @@ const STEPS = ['发布需求', '匹配推荐', '意向单']
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null)
+  const [booting, setBooting] = useState(true)
+  const [serverError, setServerError] = useState('')
   const [view, setView] = useState<View>('publish')
   const [demands, setDemands] = useState<Demand[]>([])
   const [supplies, setSupplies] = useState<Supply[]>([])
   const [connections, setConnections] = useState<Connection[]>([])
   const [currentDemand, setCurrentDemand] = useState<Demand | null>(null)
   const [result, setResult] = useState<MatchResultData | null>(null)
-  const [messages, setMessages] = useState<Record<string, Message[]>>({})
-  const [activeThread, setActiveThread] = useState<string | null>(null)
-  const [paidIds, setPaidIds] = useState<string[]>([])
+  const [thread, setThread] = useState<ThreadRef | null>(null)
   const [paymentId, setPaymentId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [actionError, setActionError] = useState('')
 
   const step = view === 'publish' ? 0 : view === 'match' ? 1 : view === 'connections' ? 2 : -1
 
-  useEffect(() => {
-    if (currentUser) void loadAll()
-  }, [currentUser])
-
-  async function loadAll() {
+  const loadAll = useCallback(async () => {
     setLoading(true)
     setActionError('')
     try {
-      const [ds, ss, cs] = await Promise.all([api.listDemands(), api.listSupplies(), api.listConnections()])
-      setDemands(ds)
-      setSupplies(ss)
-      setConnections(cs)
-    } catch {
-      setActionError('无法连接后端。请先启动：cd backend && python main.py（127.0.0.1:8000），然后点击重试。')
+      const [demandList, supplyList, connectionList] = await Promise.all([
+        api.listDemands(),
+        api.listSupplies(),
+        api.listConnections(),
+      ])
+      setDemands(demandList)
+      setSupplies(supplyList)
+      setConnections(connectionList)
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? `${err.message}。请确认后端已启动：cd backend && python main.py（默认 8000 端口）。`
+          : '无法连接后端',
+      )
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const user = await api.me()
+        if (!alive) return
+        setCurrentUser(user)
+        await loadAll()
+      } catch (err) {
+        if (alive && !(err instanceof ApiError && err.code === 40101)) {
+          setServerError(
+            err instanceof Error
+              ? `${err.message}。请先启动后端：cd backend && python main.py`
+              : '无法连接后端',
+          )
+        }
+      } finally {
+        if (alive) setBooting(false)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [loadAll])
 
   async function run(action: () => Promise<void>) {
     setActionError('')
     try {
       await action()
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : '操作失败')
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '操作失败')
     }
   }
 
-  function login(user: User) {
+  async function login(account: string, password: string) {
+    const user = await api.login({ account, password })
+    setServerError('')
     setCurrentUser(user)
     setView(user.role === 'buyer' ? 'publish' : 'home')
-    setActiveThread(null)
+    setCurrentDemand(null)
+    setResult(null)
+    setThread(null)
+    await loadAll()
   }
 
-  async function handlePublish(fields: Omit<Demand, 'id'>) {
-    if (!currentUser) return
+  async function logout() {
+    try {
+      await api.logout()
+    } catch {
+      // 忽略登出失败，前端状态照样清空
+    }
+    setCurrentUser(null)
+    setDemands([])
+    setSupplies([])
+    setConnections([])
+    setCurrentDemand(null)
+    setResult(null)
+    setThread(null)
+    setPaymentId(null)
+    setView('publish')
+  }
+
+  async function handlePublish(fields: DemandInput) {
     await run(async () => {
-      const demand = await api.createDemand({ ...fields, buyerId: currentUser.id })
+      const demand = await api.createDemand(fields)
       setDemands((prev) => [...prev, demand])
       setCurrentDemand(demand)
       setResult(await api.matchDemand(demand.id))
@@ -80,6 +130,7 @@ export default function App() {
   async function handleRematch() {
     if (!currentDemand) return
     await run(async () => {
+      setSupplies(await api.listSupplies())
       setResult(await api.matchDemand(currentDemand.id))
     })
   }
@@ -87,13 +138,21 @@ export default function App() {
   async function handleConnect(supplyIds: string[], skippedCategories: string[]) {
     if (!currentDemand) return
     await run(async () => {
-      const conn = await api.createConnection({ demandId: currentDemand.id, supplyIds })
-      setConnections((prev) => [{ ...conn, skippedCategories }, ...prev])
+      const connection = await api.createConnection({
+        demandId: currentDemand.id,
+        supplyIds,
+        skippedCategories,
+      })
+      setConnections((prev) =>
+        prev.some((item) => item.id === connection.id)
+          ? prev.map((item) => (item.id === connection.id ? connection : item))
+          : [connection, ...prev],
+      )
       setView('connections')
     })
   }
 
-  async function handleAddSupply(fields: Omit<Supply, 'id'>) {
+  async function handleAddSupply(fields: SupplyInput) {
     await run(async () => {
       const supply = await api.createSupply(fields)
       setSupplies((prev) => [...prev, supply])
@@ -101,7 +160,7 @@ export default function App() {
   }
 
   function openThread(connectionId: string, supplierId: string) {
-    setActiveThread(threadKey({ connectionId, supplierId }))
+    setThread({ connectionId, supplierId })
     setView('messages')
   }
 
@@ -110,21 +169,25 @@ export default function App() {
     setView('payment')
   }
 
-  function handleSend(key: string, text: string) {
-    if (!currentUser) return
-    const msg: Message = {
-      senderId: currentUser.id,
-      text,
-      at: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
-    }
-    setMessages((prev) => ({ ...prev, [key]: [...(prev[key] || []), msg] }))
+  function handlePaid(updated: Connection) {
+    setConnections((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+  }
+
+  if (booting) {
+    return (
+      <div className="boot-screen">
+        <span className="brand-logo">Outsea</span>
+        <p>正在连接后端…</p>
+      </div>
+    )
   }
 
   if (!currentUser) {
-    return <Login onLogin={login} />
+    return <Login onLogin={login} serverError={serverError} />
   }
 
   const homeView = currentUser.role === 'buyer' ? 'publish' : 'home'
+  const paymentConnection = paymentId ? connections.find((item) => item.id === paymentId) || null : null
 
   return (
     <div className="app">
@@ -137,31 +200,33 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-right">
-          <span className="mock-badge">真实后端 · 账号/私信为演示</span>
+          <span className="mock-badge">真实后端 · 数据已持久化</span>
           <span className="user-chip">
             {currentUser.name} · {currentUser.role === 'buyer' ? '需求方' : '供给方'}
           </span>
           <button className="secondary-btn" onClick={() => setView('messages')}>
             私信
           </button>
-          <button className="secondary-btn" onClick={() => setCurrentUser(null)}>
-            切换账号
+          <button className="secondary-btn" onClick={() => void logout()}>
+            退出登录
           </button>
         </div>
       </header>
 
       {currentUser.role === 'buyer' && ['publish', 'match', 'connections'].includes(view) && (
         <nav className="steps">
-          {STEPS.map((label, i) => (
+          {STEPS.map((label, index) => (
             <button
               key={label}
-              className={`step ${i === step ? 'current' : ''} ${step > -1 && i < step ? 'done' : ''}`}
-              disabled={i === 1 && !currentDemand}
-              onClick={() => setView(i === 0 ? 'publish' : i === 1 ? 'match' : 'connections')}
+              className={`step ${index === step ? 'current' : ''} ${step > -1 && index < step ? 'done' : ''}`}
+              disabled={index === 1 && !currentDemand}
+              onClick={() => setView(index === 0 ? 'publish' : index === 1 ? 'match' : 'connections')}
             >
-              <span className="step-no">{i + 1}</span>
+              <span className="step-no">{index + 1}</span>
               {label}
-              {i === 2 && connections.length > 0 && <span className="step-count">{connections.length}</span>}
+              {index === 2 && connections.length > 0 && (
+                <span className="step-count">{connections.length}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -170,30 +235,28 @@ export default function App() {
       <main className="content">
         {actionError && (
           <div className="error-bar">
-            {actionError} <button className="secondary-btn" onClick={() => void loadAll()}>重新加载</button>
+            {actionError}{' '}
+            <button className="secondary-btn" onClick={() => void loadAll()}>
+              重新加载
+            </button>
           </div>
         )}
         {loading ? (
           <div className="card empty-state">正在从后端加载数据…</div>
-        ) : view === 'payment' && paymentId ? (
+        ) : view === 'payment' && paymentConnection ? (
           <Payment
-            connection={connections.find((c) => c.id === paymentId)!}
-            demand={demands.find((d) => d.id === connections.find((c) => c.id === paymentId)?.demandId)}
-            supplies={supplies}
-            onSuccess={(id) => setPaidIds((prev) => [...prev, id])}
+            connection={paymentConnection}
+            onPaid={handlePaid}
             onBack={() => setView('connections')}
           />
         ) : view === 'messages' ? (
           <Messages
             currentUser={currentUser}
-            connections={connections}
-            demands={demands}
-            supplies={supplies}
-            messages={messages}
-            activeKey={activeThread}
-            onOpen={setActiveThread}
-            onSend={handleSend}
-            onBack={() => setView(homeView)}
+            focus={thread}
+            onBack={() => {
+              setThread(null)
+              setView(homeView)
+            }}
           />
         ) : currentUser.role === 'supplier' ? (
           <SupplierHome
@@ -205,7 +268,10 @@ export default function App() {
             onMessage={openThread}
           />
         ) : view === 'publish' ? (
-          <BuyerHome initial={{ ...DEMAND_JIA, buyerId: currentUser.id }} onPublish={handlePublish} />
+          <BuyerHome
+            initial={{ ...DEMAND_JIA, buyerId: currentUser.id }}
+            onPublish={handlePublish}
+          />
         ) : view === 'match' && currentDemand && result ? (
           <MatchResult
             demand={currentDemand}
@@ -219,8 +285,6 @@ export default function App() {
             currentUser={currentUser}
             connections={connections}
             demands={demands}
-            supplies={supplies}
-            paidIds={paidIds}
             onMessage={openThread}
             onPay={openPayment}
           />
