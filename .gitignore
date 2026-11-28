@@ -20,6 +20,11 @@ data/raw/
 *.db
 *.sqlite
 *.log
+.tmp/
+.pytest_cache/
+.coverage
+coverage/
+htmlcov/
 .DS_Store
 Thumbs.db
 
