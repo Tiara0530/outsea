@@ -1,40 +1,55 @@
-# deploy/ —— 成员5 · 测试/部署/交付
+# deploy/ —— 成员5 · 测试/部署/交付（正式版）
 
-> 职责：测试、部署、Demo、提交材料。
+> 职责：端到端验证、容器化部署、Demo 录制、提交材料。
+> 接口与契约见 `docs/03-接口规范.md`；本地开发见 `backend/README.md`、`frontend/README.md`。
 
-## 我的工作（一句话）
-部署到知乎 AI Works、端到端测试、录 Demo（甲的例子）、整理提交材料、收口 README。
+## 目录
 
-## 目录结构（建议）
 ```
 deploy/
-├── README.md
-├── Dockerfile
-├── docker-compose.yml
-├── scripts/
-│   └── deploy.sh
-├── demo/                 # Demo 视频、脚本、截图
-└── materials/            # 路演 PPT、项目说明
+├── Dockerfile          # 多阶段：Node 构建前端 -> Python 运行时（API + SPA 单容器）
+├── docker-compose.yml  # 一键起服务，数据落在 outsea-data 卷
+├── .env.example        # 环境变量样例（JWT 密钥、数据库 URL、CORS）
+└── README.md
 ```
 
-## 依赖与被依赖
-- 依赖：全员交付物。
-- 被依赖：最终提交。
+## 一、本地开发（推荐联调方式）
 
-## 验收标准
-- [ ] 一键部署可用，服务可访问。
-- [ ] Demo 完整展示「发布→匹配→勾选→意向单」全流程。
-- [ ] 材料齐全，按时提交。
+```bash
+# 1) 后端（默认 0.0.0.0:8000，自带演示数据）
+cd backend
+python -m venv .venv && . .venv/Scripts/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python main.py --reset        # 清空并重建演示数据
+python main.py                # 启动 API
 
-## 任务清单
-- [ ] 制定部署方案（AI Works 优先）
-- [ ] Dockerfile + 一键启动脚本
-- [ ] 端到端测试清单并持续测试
-- [ ] 集成测试：全流程无阻断 bug
-- [ ] 录 3 分钟 Demo（用甲的例子）
-- [ ] 路演 PPT + 项目说明
-- [ ] 提交前检查（`docs/04-提交指南.md` 第五节）
-- [ ] 12.05–12.07 按时提交
+# 2) 前端（Vite dev server，/api 代理到 8000）
+cd frontend
+npm install
+npm run dev                   # http://127.0.0.1:5173
+```
 
-## 怎么开始
-从 M0 起就写测试清单和部署骨架，每阶段跑一次集成测试，最后集中做演示与提交。
+演示账号：`jia`（需求方）、`a`~`f`（供给方），密码统一 `123456`。
+
+## 二、容器一键部署
+
+```bash
+# 仓库根目录执行
+docker compose -f deploy/docker-compose.yml up -d --build
+# 访问 http://localhost:8000 （同一端口提供 SPA 与 /api/v1/*）
+curl http://localhost:8000/api/v1/health
+```
+
+- 数据卷 `outsea-data` 持久化 SQLite；执行 `python main.py --reset` 等价操作可在容器内运行：
+  `docker compose -f deploy/docker-compose.yml exec api python main.py --reset`
+- 生产必须覆盖 `OUTSEA_JWT_SECRET`；需要 Postgres 时改 `OUTSEA_DATABASE_URL`（镜像已装 `psycopg`）。
+
+## 三、验收清单（提交前逐项打勾）
+
+- [ ] `cd backend && python -m pytest` 全绿（44 项）
+- [ ] `cd frontend && npm test` 全绿（23 项）、`npm run typecheck`、`npm run build` 通过
+- [ ] `python backend/main.py --demo` 输出推荐组 `['S001','S002','S003','S004','S005']`
+- [ ] 起服务后 `python backend/scripts/smoke.py http://127.0.0.1:8000` 打印 `SMOKE OK`
+- [ ] 重启后端后数据仍在（登录 → 意向单/消息可复现）
+- [ ] Demo 视频展示：登录 → 发布需求 → 匹配 → 勾选建单 → 私信 → 支付
+- [ ] `docs/03` 与实际路由/字段/错误码一致

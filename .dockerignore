@@ -1,0 +1,16 @@
+.git
+.gitignore
+.tmp
+**/node_modules
+**/dist
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/*.db
+**/*.sqlite
+**/*.log
+docs
+ai-engine
+data-pipeline
+.github

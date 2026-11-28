@@ -1,0 +1,19 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: outsea:latest
+    ports:
+      - "8000:8000"
+    environment:
+      OUTSEA_ENVIRONMENT: production
+      OUTSEA_JWT_SECRET: ${OUTSEA_JWT_SECRET:-change-me-before-production-0123456789abcdef}
+      OUTSEA_DATABASE_URL: ${OUTSEA_DATABASE_URL:-sqlite:////data/outsea.db}
+      OUTSEA_CORS_ORIGINS: ${OUTSEA_CORS_ORIGINS:-["http://localhost:8000"]}
+    volumes:
+      - outsea-data:/data
+    restart: unless-stopped
+
+volumes:
+  outsea-data:
