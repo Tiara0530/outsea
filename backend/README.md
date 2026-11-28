@@ -1,67 +1,102 @@
-# backend/ —— 成员1 · 组长 · 后端
+# backend/ —— 成员1 · 组长 · 后端（正式版）
 
-> 职责：定架构、供需数据模型、API、匹配编排、连接（意向单）。
+> 职责：定架构、供需数据模型、API、鉴权、匹配编排、意向单、私信、支付状态。
+> 接口契约见 `docs/03-接口规范.md`；部署见 `deploy/README.md`。
 
-> 注解：这是全队唯一对外入口——前端、匹配引擎、评测脚本都只认这一层；`matching.py`（成员3）和 `data.py`（成员4）现在是内置在 backend 里的，后续拆成独立服务时对外接口不变。
+## 技术栈（已落地）
 
-## 我的工作（一句话）
-我是唯一对外入口，实现需求发布、供给上架、匹配编排、建立连接（意向单）四个核心能力。
+| 层 | 选型 |
+|----|------|
+| Web 框架 | FastAPI + Uvicorn（Pydantic v2 入参校验） |
+| 持久化 | SQLAlchemy 2.0 ORM；默认 SQLite，生产可切 PostgreSQL（`OUTSEA_DATABASE_URL`） |
+| 鉴权 | JWT（PyJWT）+ scrypt 密码哈希；httpOnly Cookie，兼容 Bearer |
+| 测试 | pytest + httpx（44 项）+ `scripts/smoke.py` 端到端冒烟 |
+| 匹配引擎 | `app/engine.py` 纯函数（算法与初始版逐行一致），`matching.py` 为兼容层 |
 
-> 注解：四个能力共 8 个 HTTP 路由（列表/创建各成一对，外加 `health` 与 `match`）；匹配是纯计算、不落库，建立连接才会产生意向单。
+## 目录结构
 
-## 目录结构（初始版已落地）
 ```
 backend/
-├── README.md
-├── main.py            # HTTP 接口 + 编排（8 个接口）
-├── matching.py        # 匹配引擎（兼容性硬门槛 + 成本/利润/效率打分）
-├── data.py            # 演示数据（甲 + a,b,c,d,e 及竞品）
-└── requirements.txt   # 初始版零依赖，Python 3 即可
+├── main.py              # CLI 入口：默认起服务；--demo/--seed/--reset
+├── matching.py          # 兼容层：re-export app/engine.py（docs 仍引用此路径）
+├── data.py              # 兼容层：re-export app/demo.py（演示数据）
+├── requirements.txt
+├── pytest.ini
+├── app/
+│   ├── main.py          # create_app：路由装配、CORS、静态前端、 lifespan
+│   ├── config.py        # pydantic-settings（OUTSEA_* 环境变量）
+│   ├── db.py            # Engine/Session（SQLite PRAGMA foreign_keys）
+│   ├── models.py        # users/demands/supplies/connections(+items)/conversations/messages
+│   ├── schemas.py       # 请求体校验（camelCase 别名）
+│   ├── security.py      # scrypt 哈希 + JWT + Cookie
+│   ├── deps.py          # get_db / get_current_user / 角色守卫
+│   ├── envelope.py      # {code,message,requestId,data} 外壳 + 异常映射
+│   ├── serializers.py   # ORM -> 契约 JSON
+│   ├── seed.py          # 演示数据播种 / 重置
+│   ├── demo.py          # 演示用户、需求、供给
+│   ├── engine.py        # 匹配算法
+│   └── routers/         # health/auth/demands/supplies/match/connections/conversations
+├── tests/               # pytest：鉴权、隔离、契约外壳、幂等、快照、私信
+└── scripts/smoke.py     # 起服务后跑完整演示主线
 ```
 
-> 注解：三个 `.py` 都可以直接读——`main.py` 是路由和内存字典，`matching.py` 是打分算法（权重在文件第 6 行），`data.py` 是演示数据（每条供给带竞品，方便演示排除逻辑）。数据结构定义见 `docs/03-接口规范.md` §2。
+## 运行方式
 
-## 运行方式（零依赖）
 ```bash
 cd backend
-python main.py --demo    # 演示完整匹配流程
-python main.py           # 启动服务 http://127.0.0.1:8000
+python -m venv .venv
+.venv\Scripts\activate           # Windows；macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+
+python main.py --demo            # 离线匹配演示（不启动服务、不依赖 DB）
+python main.py --reset           # 清空数据库并重建演示数据
+python main.py --seed            # 幂等补齐演示数据
+python main.py                   # 启动 API：0.0.0.0:8000（/api/docs 可看 OpenAPI）
+python main.py --host 127.0.0.1 --port 8080
 ```
 
-> 注解：只需 Python 3.8+，不用 `pip install`；`--demo` 打印匹配结果 + 生成意向单，适合截图和录视频；不带参数则监听 `127.0.0.1:8000`（他机访问需改 `main()` 里的绑定地址）。数据全在内存，重启即重置——演示前重跑一次就回到干净状态。
+### 环境变量（全部可选，前缀 `OUTSEA_`）
 
-## 接口清单（详见 docs/03-接口规范.md）
-`health` · `demands`(GET/POST) · `supplies`(GET/POST) · `match/{id}` · `connections`(GET/POST)
+| 变量 | 默认 | 说明 |
+|------|------|------|
+| `OUTSEA_DATABASE_URL` | `sqlite:///backend/outsea.db` | 生产：`postgresql+psycopg://user:pass@host/db` |
+| `OUTSEA_JWT_SECRET` | dev 占位串 | **生产必须覆盖**（≥32 字节） |
+| `OUTSEA_TOKEN_EXPIRE_MINUTES` | `10080` | 会话有效期（7 天） |
+| `OUTSEA_STATIC_DIR` | `frontend/dist` | 存在时由 API 托管 SPA |
+| `OUTSEA_CORS_ORIGINS` | `["http://127.0.0.1:5173","http://localhost:5173"]` | JSON 数组 |
+| `OUTSEA_SEED_ON_STARTUP` | `true` | 首次启动自动播种 |
 
-| 方法 | 路径 | 一句话 |
-|------|------|--------|
-| GET | `/api/v1/health` | 存活 + 当前需求/供给条数 |
-| GET / POST | `/api/v1/demands` | 需求列表 / 发布需求 |
-| GET / POST | `/api/v1/supplies` | 供给列表 / 上架供给 |
-| GET | `/api/v1/match/{demandId}` | 按品类返回匹配项 + 推荐组 |
-| GET / POST | `/api/v1/connections` | 意向单列表 / 建立连接 |
+## 接口清单（共 23 个，详见 docs/03 §3）
 
-> 注解：统一外壳是 `{code, message, requestId, data}`，**错误也返回 HTTP 200**，前端必须判 `code`；当前没有 CORS 和鉴权，联调前先看 `docs/03` §8 的 10 条坑。字段级说明、实测请求/响应都在 `docs/03`。
+`GET /health` · `POST /auth/register|login|logout` · `GET /auth/me` ·
+`GET/POST /demands`、`GET/PUT /demands/{id}` ·
+`GET/POST /supplies`、`GET/PUT/DELETE /supplies/{id}` ·
+`GET /match/{demandId}` ·
+`GET/POST /connections`、`GET /connections/{id}`、`POST /connections/{id}/pay` ·
+`GET /conversations`、`GET/POST /conversations/{id}/messages`、`POST /conversations/{id}/read`
 
-## 验收标准
-- [ ] 发布需求、上架供给、匹配、建立连接 四个核心能力可用。
-- [ ] 匹配推荐「甲 → a,b,c,d,e」正确，不兼容者被排除。
-- [ ] 统一响应格式 + 错误码按规范实现。
-- [ ] 前后端/引擎/数据真实串联，全流程跑通。
+关键规则：
+- 统一外壳 `{code, message, requestId, data}`，**业务错误仍返回 HTTP 200**，只判 `code`。
+- 身份以 token 为准；`buyerId`/`supplierId` 请求体传了也会被忽略。
+- 意向单幂等（同需求 + 同供给集合返回已有单）；建单写价格快照，供应商改价不影响历史单。
+- 重复支付返回 `40902`；非当事人访问返回 `40301`。
 
-> 注解：前两条用 `python main.py --demo` 就能自证（推荐组应为 `S001,S002,S003,S004,S005`）；第三条注意错误码已落地 `40001`（非法 JSON / 必填校验）与 `40401`，`40101/50001/50002` 是预留；第四条要等前端起来后联调，验收时按「发布 → 匹配 → 勾选 → 建单」走一遍真人操作。
+## 测试与验收
 
-## 任务清单
-- [x] 定稿 `docs/03-接口规范.md`
-- [x] 数据模型 + 样例数据
-- [x] 匹配引擎（兼容性硬门槛 + 三维打分）
-- [x] 八个 HTTP 接口
-- [ ] 对接成员2 前端（后续）
-- [ ] 端到端联调收口
+```bash
+cd backend
+python -m pytest                 # 44 项，全绿
+python main.py --reset           # 干净演示数据
+# 另开终端起服务后：
+python scripts/smoke.py http://127.0.0.1:8000   # 期望打印 SMOKE OK
+```
 
-> 注解：打勾的四项是「单后端可自证」的部分；后两项是跨人协作——前端要按 `docs/03` 的 mock 先做出页面，再看真实响应字段是否需要补（比如分页、状态流转）。
+- [x] 发布需求、上架供给、匹配、建立连接 四个核心能力可用
+- [x] 鉴权、角色隔离、意向单价格快照/幂等/支付、私信落库
+- [x] 统一响应格式 + 错误码（40001/40101/40301/40401/40901/40902/50001）
+- [x] 数据持久化，重启不丢
+- [x] pytest 44 项 + 端到端 smoke 通过
 
-## 怎么开始
-直接 `python main.py --demo` 先看演示，再 `python main.py` 起服务联调。
+## 约定
 
-> 注解：改接口的顺序是「先改 `docs/03` → 再改 `main.py` → 通知成员2/3/4」；只改代码不改文档，下一轮联调一定对不上。
+改接口的顺序：**先改 `docs/03` → 再改 `app/routers` + 测试 → 通知前端**。只改代码不改文档，下一轮联调一定对不上。

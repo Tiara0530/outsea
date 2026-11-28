@@ -4,9 +4,9 @@
 > 供需双方发布需求/上架资源，AI 按成本、利润、效率、兼容性匹配最合适的客商，并撮合建立连接。
 
 > **阅读注解**
-> - 本文件是五人团队的总览，不是操作手册：接口细节看 `docs/03-接口规范.md`，分工边界看 `docs/02-分工说明.md`。
-> - 术语注解：需求方 = 买家（演示中的「甲」）；供给方 = 供应商（a~e）；客商 = 供需双方的统称；撮合 = 匹配推荐 + 建立连接（生成意向单）。
-> - 想先跑起来，直接看「快速开始」；想先建立业务画面，看「一句话定位」和「演示主线」。
+> - 本文件是五人团队的总览，不是操作手册：接口细节看 `docs/03-接口规范.md`，部署看 `deploy/README.md`。
+> - 术语注解：需求方 = 买家（演示中的「甲」）；供给方 = 供应商（a~f）；客商 = 供需双方的统称；撮合 = 匹配推荐 + 建立连接（生成意向单）。
+> - 状态：**正式版已落地**——FastAPI + 持久化 + 鉴权 + 意向单 + 私信 + 模拟支付，前后端真实联通。
 
 ---
 
@@ -14,7 +14,7 @@
 
 需求方发需求、供给方上资源，AI 自动匹配最优客商并撮合对接。
 
-> 注解：完整链路是 **发布需求 → 上架供给 → AI 匹配打分 → 需求方勾选 → 建立连接（意向单）**。匹配结果只是建议，**建立连接才算撮合完成**；演示和验收都要落在最后一步。
+> 注解：完整链路是 **登录 → 发布需求 → 上架供给 → AI 匹配打分 → 勾选 → 建立连接（意向单）→ 私信 → 支付**。匹配结果只是建议，**建立连接才算撮合完成**。
 
 ## 三大核心功能（对应赛道关键词）
 
@@ -24,41 +24,54 @@
 | 📦 供给上架 | 对外贸易 | 供给方上架：资源/商品、规格、发货地、价格、MOQ、库存、交期 |
 | 🤝 AI 匹配撮合 | 跨境协作 | 按成本/利润/效率/兼容性打分排序，推荐组合，建立连接（意向单） |
 
-> 注解：三件事分别对应接口 `POST /api/v1/demands`、`POST /api/v1/supplies`、`GET /api/v1/match/{demandId}` + `POST /api/v1/connections`；每个字段的含义与示例见 `docs/03-接口规范.md` §2、§4。
+> 注解：三件事分别对应 `POST /api/v1/demands`、`POST /api/v1/supplies`、`GET /api/v1/match/{demandId}` + `POST /api/v1/connections`；字段含义与示例见 `docs/03-接口规范.md` §2、§4。
 
 ## 演示主线
 
-甲（需求方）要采购 N 台主机 → 系统匹配出 a（主板）、b（显卡）、c（CPU）、d、e → 甲勾选 a、b、e → 系统建立连接、生成意向单，完成对接。
+甲（需求方）登录 → 发布「100 台主机」需求 → 系统匹配出 a（主板）、b（显卡）、c（CPU）、d、e → 甲勾选 a、b、e（可整类暂不购入）→ 建立连接生成意向单 → 私信供应商 a → 去收银台完成模拟支付。
 
 > 注解：每个品类都配了一个「兼容但更贵/更慢」的竞品（a2/b2/c2/d2/e2），用来演示「兼容 ≠ 最优」与「不兼容直接排除」；只勾 a、b、e 而不是全选，是为了说明需求方可以只对部分品类建单。
 
-## 技术栈
+## 技术栈（正式版）
 
 | 层 | 选型 |
 |----|------|
-| 前端 | React + Vite + TypeScript |
-| 后端 | Python FastAPI（数据模型 + API + 编排） |
-| 匹配引擎 | 大模型 API（Token 补贴）+ 打分规则 |
-| 数据/评测 | 供需样例数据 + 匹配效果评测 |
-| 部署 | 知乎 AI Works |
+| 前端 | React 18 + TypeScript + Vite 5（原生 fetch 封装，无额外运行时依赖） |
+| 后端 | Python 3.10+ / FastAPI + Pydantic v2 + Uvicorn |
+| 数据 | SQLAlchemy 2.0；默认 SQLite（`backend/outsea.db`），生产可切 PostgreSQL |
+| 鉴权 | JWT（PyJWT）+ scrypt 密码哈希；httpOnly Cookie，兼容 `Authorization: Bearer` |
+| 匹配引擎 | 规则引擎（`app/engine.py`，兼容性硬门槛 + 成本/利润/效率打分），LLM 为后续增强 |
+| 私信 | REST + 客户端增量轮询（`seq` 游标），消息落库 |
+| 支付 | 模拟收银台，支付状态与流水号落库（真实网关不在范围） |
+| 测试 | pytest 44 项 + Vitest 23 项 + 端到端 `scripts/smoke.py` |
+| 部署 | Docker 多阶段构建（Node 构建前端，Python 运行时托管 API + SPA）+ docker compose |
 
-> 注解：当前后端**还没上 FastAPI**，而是用 Python 标准库 `http.server` 实现的零依赖版本——任何装了 Python 3.8+ 的机器 `python main.py` 就能跑，`requirements.txt` 里只写了迁移 FastAPI 的说明。这是「先跑通、后换框架」的取舍，不是最终架构；对外接口契约不变。
+## 架构
+
+```text
+frontend（React + Vite，dev 时 /api 代理）
+        │  REST /api/v1/*（Cookie 鉴权，统一 {code,message,requestId,data} 外壳）
+backend（FastAPI）
+        ├── routers/  需求 / 供给 / 匹配 / 意向单 / 私信 / 鉴权
+        ├── engine.py 匹配打分（纯函数，可单测）
+        └── SQLAlchemy → SQLite / PostgreSQL
+```
 
 ## 目录结构（即各人工作区）
 
 ```
 outsea/
 ├── README.md               ← 项目总览（本文件）
-├── docs/                   ← 方案与规范（01方案 / 02分工 / 03接口 / 04提交 / 05日程）
-├── backend/                ← 成员1：组长 · 后端（模型+API+编排+连接）
-├── frontend/               ← 成员2：前端（需求方端+供给方端）
-├── ai-engine/              ← 成员3：AI 匹配引擎（打分+组合推荐）
-├── data-pipeline/          ← 成员4：数据/评测（样例数据+效果评测）
-├── deploy/                 ← 成员5：测试·部署·交付
+├── docs/                   ← 方案与规范（01方案 / 02分工 / 03接口 / 04提交 / 05日程 / 06产品设计）
+├── backend/                ← 成员1：FastAPI + SQLAlchemy + 测试（app/、tests/、scripts/）
+├── frontend/               ← 成员2：需求方端 + 供给方端 + 私信/收银台
+├── ai-engine/              ← 成员3：匹配引擎（算法已内置 backend/app/engine.py）
+├── data-pipeline/          ← 成员4：样例数据与评测（数据已内置 backend/app/demo.py）
+├── deploy/                 ← 成员5：Dockerfile / compose / 验收清单
 └── .github/                ← CODEOWNERS + Issue 模板
 ```
 
-> 注解：`docs/` 五份文档的编号就是推进顺序——01 定方案 → 02 定分工 → 03 定接口契约 → 04 定提交材料 → 05 定日程。**改契约只改 03**，且改完必须同步前后端与引擎。
+> 注解：`docs/` 六份文档编号就是推进顺序——01 定方案 → 02 定分工 → 03 定接口契约 → 04 定提交材料 → 05 定日程 → 06 固化产品设计。**改契约只改 03**，且改完必须同步前后端。
 
 ## 五人分工速览
 
@@ -66,24 +79,42 @@ outsea/
 |------|------|--------|
 | 成员1 | 组长 · 后端 | `backend/` |
 | 成员2 | 前端 | `frontend/` |
-| 成员3 | AI 匹配引擎 | `ai-engine/` |
-| 成员4 | 数据/评测 | `data-pipeline/` |
+| 成员3 | AI 匹配引擎 | `ai-engine/`（算法在 `backend/app/engine.py`） |
+| 成员4 | 数据/评测 | `data-pipeline/`（数据在 `backend/app/demo.py`） |
 | 成员5 | 测试/部署/交付 | `deploy/` |
 
-> 注解：每人只在自己工作区提交；跨区改动（`docs/`、根配置、`.github/`）走 PR 并按 CODEOWNERS 找负责人。接口理解不一致时，以 `docs/03-接口规范.md` 为准。
-
-> 详细职责、依赖、验收标准见 [docs/02-分工说明.md](docs/02-分工说明.md)；接口见 [docs/03-接口规范.md](docs/03-接口规范.md)。
+> 详细职责见 [docs/02-分工说明.md](docs/02-分工说明.md)；接口见 [docs/03-接口规范.md](docs/03-接口规范.md)；部署见 [deploy/README.md](deploy/README.md)。
 
 ## 快速开始
 
-1. 每人先读 `docs/02-分工说明.md` + 自己工作区 `README.md`。
-2. 只在自己工作区提交代码，公共改动走 PR。
-3. 跨模块协作以 `docs/03-接口规范.md` 为准。
+```bash
+# 1) 后端
+cd backend
+python -m venv .venv && . .venv/Scripts/activate      # Windows；macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python main.py --reset        # 清空并重建演示数据
+python main.py                # http://127.0.0.1:8000（/api/docs 看 OpenAPI）
 
-> 注解：环境只要求 Python 3.8+（代码用到 `datetime.fromisoformat`），不需要 `pip install`。两条命令：`cd backend && python main.py --demo` 先看完整匹配输出，`python main.py` 起 HTTP 服务（`http://127.0.0.1:8000`）。前端联调注意：后端目前没有 CORS，需用 Vite 代理，详见 `docs/03` §8。
+# 2) 前端（另开终端）
+cd frontend
+npm install
+npm run dev                   # http://127.0.0.1:5173
+```
+
+演示账号：`jia`（需求方）、`a`~`f`（供给方），密码统一 `123456`。
+
+> 注解：不想起服务时，`python backend/main.py --demo` 可直接打印完整匹配结果 + 「甲勾选 a,b,e 生成意向单」，适合截图和录视频。数据落在 `backend/outsea.db`，重启不丢；`--reset` 可回到干净演示状态。
+
+## 质量与验收
+
+```bash
+cd backend && python -m pytest                     # 44 项，全绿
+cd frontend && npm test && npm run typecheck && npm run build   # 23 项 + 类型检查 + 构建
+python backend/scripts/smoke.py http://127.0.0.1:8000           # 端到端冒烟，打印 SMOKE OK
+```
 
 ## 提交与验收
 
-见 `docs/04-提交指南.md`。核心：**发布/上架 + 匹配推荐 + 建立连接 在一个应用里跑通，Demo 视频 + 材料齐全，按时提交。**
+见 [docs/04-提交指南.md](docs/04-提交指南.md)。核心：**发布/上架 + 匹配推荐 + 建立连接 在一个应用里跑通，Demo 视频 + 材料齐全，按时提交。**
 
-> 注解：验收口径是「同一个应用里由真人点通 发布 → 匹配 → 建连」，不是「代码写完」；文档与实际不一致（接口路径、字段名对不上）按不通过处理，所以接口一改就要同步 `docs/03`。
+> 注解：验收口径是「同一个应用里由真人点通 登录 → 发布 → 匹配 → 建连 → 私信 → 支付」，不是「代码写完」；文档与实际不一致（接口路径、字段名对不上）按不通过处理，所以接口一改就要同步 `docs/03`。
