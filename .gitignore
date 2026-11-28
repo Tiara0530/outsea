@@ -21,6 +21,7 @@ data/raw/
 *.sqlite
 *.log
 .tmp/
+/tmp/
 .pytest_cache/
 .coverage
 coverage/
