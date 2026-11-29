@@ -1,5 +1,7 @@
 import { formatMoney, statusLabel } from '../lib/format'
 import type { Connection, Demand, User } from '../types'
+import { downloadOrder } from '../lib/orderTools'
+import { connectionTotal } from '../lib/connection'
 
 interface Props {
   currentUser: User
@@ -36,7 +38,7 @@ export default function Connections({ currentUser, connections, demands, onMessa
       {mine.map((connection) => {
         const demand = demands.find((item) => item.id === connection.demandId)
         const items = connection.items || []
-        const total = items.reduce((sum, item) => sum + (Number(item.subtotal) || 0), 0)
+        const total = connectionTotal(connection)
         return (
           <section className="card connection-card" key={connection.id}>
             <div className="connection-head">
@@ -47,6 +49,7 @@ export default function Connections({ currentUser, connections, demands, onMessa
                 </span>
               </h2>
               <span className="hint">需求 {connection.demandId}</span>
+              <button className="secondary-btn" onClick={() => downloadOrder(connection)}>导出明细 CSV</button>
             </div>
             <p>
               {demand

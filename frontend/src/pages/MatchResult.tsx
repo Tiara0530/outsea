@@ -3,6 +3,10 @@ import { api } from '../api/client'
 import { formatMoney } from '../lib/format'
 import { changeOffer, changeSkip, reconcile, recommended } from '../lib/matchSelection'
 import QuoteGuide from './QuoteGuide'
+import PlanComparison from './PlanComparison'
+import { isDecision, purchaseKey, quoteSnapshot } from '../lib/purchasePlan'
+import type { Decision } from '../lib/purchasePlan'
+import { useLocalRecords } from '../lib/useLocalRecords'
 import PriceHistory from './PriceHistory'
 import { allocate, changedQuotes, savingsOptions, splitIssues } from '../lib/quotes'
 import type { Quantities } from '../lib/quotes'
@@ -38,6 +42,8 @@ function updateComparison(previous: Comparison | null, result: Result, quantity:
 }
 
 export default function MatchResult({ demand, onBack, onConnect }: Props) {
+  const cards = useLocalRecords(purchaseKey(demand, 'decisions'), isDecision)
+  const saveDecision = (card: Decision) => cards.write(card.id, card)
   const [comparison, setComparison] = useState<Comparison | null>(null)
   const [version, setVersion] = useState(0)
   const [pending, setPending] = useState(true)
@@ -109,6 +115,22 @@ export default function MatchResult({ demand, onBack, onConnect }: Props) {
           <div><dt>截止日期</dt><dd>{demand.deadline || '未填写'}</dd></div>
         </dl>
       </header>
+      {Object.keys(cards.records).length > 0 && <section className="card decision-cards">
+        <h3>本需求的选型决策卡</h3>
+        {Object.values(cards.records).sort((a, b) => b.id.localeCompare(a.id)).map(card => {
+          const chosen = card.chosen === card.from.id ? card.from : card.to
+          return <article key={card.id}>
+            <strong>采用 {chosen.specs} · {chosen.supplierId}（{chosen.id}）</strong>
+            {card.purpose && <p>采购用途 · {card.purpose}</p>}<p>选择理由 · {card.reason}</p>
+            <p>保存时单价 · {card.from.specs}（{card.from.id}）{formatMoney(card.from.price)} / 件；
+              {card.to.specs}（{card.to.id}）{formatMoney(card.to.price)} / 件</p>
+            <small>{card.source.label} · {card.source.author || '作者未署名'}</small>
+            <p><a href={card.source.url} target="_blank" rel="noopener noreferrer">{card.source.title} ↗</a></p>
+            <button className="secondary-btn" onClick={() => cards.write(card.id, null)}>删除决策卡</button>
+          </article>
+        })}
+      </section>}
+      {cards.error && <p role="alert">{cards.error}</p>}
       {error && <p className="error-bar" role="alert">{error}。请重试匹配。</p>}
       {comparison && selection && <>
         <div className="choice-toolbar">
@@ -154,7 +176,7 @@ export default function MatchResult({ demand, onBack, onConnect }: Props) {
                       quantities: { ...comparison.quantities, [supply.id]: Number(e.target.value) } })} /> 件
                 </label>}
                 {!checked && assigned.length > 0 && !options.some(o => o.to.id === supply.id) &&
-                  <QuoteGuide key={assigned[0].supply.id} from={assigned[0].supply} to={supply} />}
+                  <QuoteGuide onSave={saveDecision} key={assigned[0].supply.id} from={assigned[0].supply} to={supply} />}
                 <PriceHistory key={version} id={supply.id} />
                 <p className="quote-reason">{reasons.join(' · ')}</p>
                 <details><summary>评分明细 · {score.toFixed(3)}</summary>
@@ -170,10 +192,13 @@ export default function MatchResult({ demand, onBack, onConnect }: Props) {
             <div><strong>{from.category} · {from.id} → {to.id}</strong>
               <p>{qty} 件可省 {formatMoney(saving)} · {delay === 0 ? '交期相同' : `交期${delay > 0 ? '延长' : '缩短'} ${Math.abs(delay)} 天`} · 替换后合计 {formatMoney(total - saving)}</p>
             </div>
-            <QuoteGuide from={from} to={to} />
+            <QuoteGuide onSave={saveDecision} from={from} to={to} />
             <button className="secondary-btn" disabled={busy || !!error} onClick={() => replaceOffer(from.id, to.id)}>采用替换</button>
           </li>)}</ul> : <p>当前分配量下，暂无符合规格、起订量和库存的更低价报价。</p>}
         </section>}
+        <PlanComparison demand={demand} valid={!busy && !error && !!selected.length && !issues.length}
+          current={{ target: demand.quantity, skipped: [...selection.skipped],
+            lines: selected.map(({ supply }) => ({ ...quoteSnapshot(supply), qty: comparison.quantities[supply.id] })) }} />
         {issues.length > 0 && <ul className="error-bar" aria-live="polite">{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
         <footer className="action-bar sticky purchase-total">
           <div aria-live="polite"><span>已选 {selected.length} 条报价</span><strong>{formatMoney(total)}</strong>

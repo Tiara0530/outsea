@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { SupplyInput } from '../api/client'
-import type { Connection, Demand, Supply, User } from '../types'
-import { itemsOfSupplier } from '../lib/connection'
+import type { Connection, ConnectionStatus, Demand, Supply, User } from '../types'
+import { sumSubtotals } from '../lib/connection'
+import { supplierOrders } from '../lib/orderTools'
 import { formatMoney } from '../lib/format'
 
 const EXAMPLE: SupplyInput = { category: 'CPU', specs: 'i5-13600 LGA1700', origin: '苏州', price: 200, moq: 10, stock: 100, leadTime: 9 }
@@ -23,6 +24,9 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<ConnectionStatus | ''>('')
+  const visible = supplierOrders(connections, currentUser.id, query, status)
   const { category, specs, origin, price, moq, stock, leadTime } = fields
   const categories = [...new Set(supplies.map(s => s.category))]
 
@@ -127,18 +131,25 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
       </section>
 
       <section className="card">
-        <h2>收到的意向单（{connections.length}）</h2>
+        <h2>收到的意向单（{visible.length}）</h2>
+        <div className="order-filters">
+          <label>搜索意向单<input type="search" value={query} placeholder="订单号或我方品类" onChange={e => setQuery(e.target.value)} /></label>
+          <label>支付状态<select value={status} onChange={e => setStatus(e.target.value as ConnectionStatus | '')}>
+            <option value="">全部状态</option><option value="connected">待支付</option>
+            <option value="paid">已支付</option><option value="cancelled">已取消</option>
+          </select></label>
+          {(query || status) && <button className="secondary-btn" onClick={() => { setQuery(''); setStatus('') }}>清除筛选</button>}
+        </div>
         <button className="secondary-btn" disabled={submitting} onClick={onRefresh}>刷新意向单</button>
-        {connections.length === 0 ? (
-          <p className="hint">暂无需求方与你建立连接。</p>
+        {visible.length === 0 ? (
+          <p className="hint">{query || status ? '没有符合筛选条件的意向单。' : '暂无需求方与你建立连接。'}</p>
         ) : (
-          connections.map((c) => {
+          visible.map(({ order: c, mine }) => {
             const demand = demands.find((d) => d.id === c.demandId)
-            const mine = itemsOfSupplier(c.items, currentUser.id)
             return (
               <div className="received-row" key={c.id}>
                 <span>
-                  意向单 {c.id} · 需求方 {c.buyerId} · {demand?.product} · 我方供给：
+                  意向单 {c.id} · 需求方 {c.buyerId} · {demand?.product} · {c.status === 'paid' ? '已支付' : c.status === 'cancelled' ? '已取消' : '待支付'} · 我方合计 {formatMoney(sumSubtotals(mine))} · 我方供给：
                   {mine.map((s) => `${s.category} ${formatMoney(s.unitPrice)} × ${s.quantity}，小计 ${formatMoney(s.subtotal)}`).join('、')}
                 </span>
                 <button className="secondary-btn" onClick={() => onMessage(c.id, currentUser.id)}>

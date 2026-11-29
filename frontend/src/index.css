@@ -1021,3 +1021,17 @@ section.login-card {
 .reference-source { display: grid; margin: .7rem 0; gap: .25rem; overflow-wrap: anywhere; }
 .reference-source p { margin: 0; }
 .reference-actions { align-items: center; justify-content: space-between; }
+
+.plan-comparison, .decision-cards { margin: 1rem 0; overflow-wrap: anywhere; }
+.plan-comparison > button { margin: .25rem .5rem .25rem 0; }
+.decision-cards article { border-top: 1px solid #d8e2ea; padding: .75rem 0; }
+.decision-editor, .order-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; margin: .65rem 0; }
+.reference-panel .decision-editor { padding: .75rem; background: white; border-radius: .5rem; }
+.decision-editor p { flex-basis: 100%; margin: 0; }
+.decision-editor textarea, .decision-editor select, .order-filters input, .order-filters select {
+  display: block; box-sizing: border-box; max-width: 100%; width: 100%; margin-top: .25rem;
+  padding: .45rem; border: 1px solid #bccada; border-radius: .35rem; font: inherit;
+}
+.decision-editor textarea { min-height: 3.3rem; resize: vertical; }
+.order-filters label { min-width: 0; }
+.reference-source > button { justify-self: start; }
