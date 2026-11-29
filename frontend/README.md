@@ -60,3 +60,9 @@ npm run build      # 生产构建（产物 dist/，可由 FastAPI 直接托管�
 
 - `docs/03` §1.1：未登录 `40101`，无权限 `40301`；前端按 `code` 判断，不看 HTTP 状态。
 - dev 走 Vite 代理，属于同源请求；跨域直连需把地址加进后端 `OUTSEA_CORS_ORIGINS`。
+
+### 知乎选型参考
+
+匹配页的备选报价和省预算方案可展开型号与交期对照。点击展开会按规格检索，填写用途可再次检索。页面区分实时知乎摘要、预选原文和相近型号。报价与订单金额继续由采购接口提供。
+
+本地启动后端时设置环境变量 `OUTSEA_ZHIHU_ACCESS_SECRET`（也可写在 `backend/.env`），Docker Compose 启动时可在 `deploy/.env` 配置同名变量，重启服务后生效。买家通过 `GET /api/v1/references/zhihu?q=...` 读取结果。未配置时仍可看预选资料或在知乎继续搜索。

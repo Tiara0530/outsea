@@ -1,6 +1,7 @@
 import { assert, describe, it } from 'vitest'
 import { changeOffer, changeSkip, reconcile, recommended } from './matchSelection'
 import { allocate, changedQuotes, savingsOptions, splitIssues } from './quotes'
+import { comparisonLabel, curatedReference, mentionsBoth, referenceQuery } from './quoteReference'
 import { draftKey } from './demandDraft'
 import { mergeMessages } from './conversation'
 import type { MatchItem, MatchResult, Message } from '../types'
@@ -85,5 +86,22 @@ describe('拆单和比价', () => {
   })
   it('同账号不同需求及其他账号的草稿独立', () => {
     assert.equal(new Set([draftKey('jia', null), draftKey('jia', 'new'), draftKey('yi', null)]).size, 3)
+  })
+})
+
+describe('知乎选型参考', () => {
+  const a = { ...offer('A', 'CPU').supply, specs: 'i7-13700 LGA1700' }
+  const b = { ...offer('B', 'CPU').supply, specs: 'i9-13900 LGA1700' }
+  it('区分不同型号、相同型号和缺少型号的规格', () => {
+    assert.equal(comparisonLabel(a, b), '不同型号替代')
+    assert.equal(comparisonLabel(a, { ...a, specs: 'I7-13700  LGA1700' }), '同型号比价')
+    assert.equal(comparisonLabel({ ...a, specs: 'DDR5 32G' }, { ...b, specs: 'DDR5 32G' }), '报价规格一致')
+  })
+  it('区分原型号与带 K 后缀的相关资料，按用途生成检索词', () => {
+    assert.ok(mentionsBoth('i7-13700 和 i9-13900', a, b))
+    assert.ok(!mentionsBoth('i7-13700K 和 i9-13900K', a, b))
+    assert.ok(curatedReference(b, a))
+    assert.equal(curatedReference(a, a), null)
+    assert.equal(referenceQuery(a, b, '  视频剪辑 '), 'CPU i7-13700 LGA1700 i9-13900 LGA1700 视频剪辑')
   })
 })

@@ -1007,3 +1007,17 @@ section.login-card {
 .price-history ol { max-height: 10rem; overflow: auto; padding-left: 1.5rem; }
 .history-cursor { display: grid; gap: .25rem; margin: .5rem 0; }
 .history-cursor input { width: 100%; accent-color: #14788a; }
+
+.quote-guide { width: 100%; font-size: .9rem; }
+.quote-guide > span { margin-right: .75rem; color: #455c72; }
+.reference-panel { padding: 1rem; margin: .4rem 0; background: #f2f6fb; border-left: 3px solid #3773bc; border-radius: .45rem; }
+.reference-panel h4 { margin: 0 0 .6rem; }
+.reference-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem; }
+.reference-offers dt, .reference-source small { color: #526579; }
+.reference-offers dd { margin: .25rem 0; overflow-wrap: anywhere; }
+.reference-panel form, .reference-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+.reference-panel label { flex: 1 1 10rem; }
+.reference-panel input { display: block; width: 100%; margin-top: .25rem; }
+.reference-source { display: grid; margin: .7rem 0; gap: .25rem; overflow-wrap: anywhere; }
+.reference-source p { margin: 0; }
+.reference-actions { align-items: center; justify-content: space-between; }

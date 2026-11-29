@@ -78,6 +78,13 @@ export interface SupplyInput {
   leadTime: number
 }
 
+export interface ZhihuReference {
+  title: string
+  author: string
+  excerpt: string
+  url: string
+}
+
 export interface ConnectionInput {
   demandId: string
   supplyIds: string[]
@@ -117,6 +124,10 @@ export const api = {
   updateSupply: (id: string, payload: Partial<SupplyInput>) =>
     request<Supply>(`/supplies/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteSupply: (id: string) => request<Supply>(`/supplies/${id}`, { method: 'DELETE' }),
+
+  zhihuReferences: (query: string) => request<{ status: 'live' | 'unconfigured'; sources: ZhihuReference[] }>(
+    '/references/zhihu?q=' + encodeURIComponent(query),
+  ),
 
   // 匹配
   matchDemand: (id: string) => request<MatchResult>(`/match/${id}`),

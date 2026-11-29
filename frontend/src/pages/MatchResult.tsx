@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { formatMoney } from '../lib/format'
 import { changeOffer, changeSkip, reconcile, recommended } from '../lib/matchSelection'
+import QuoteGuide from './QuoteGuide'
 import PriceHistory from './PriceHistory'
 import { allocate, changedQuotes, savingsOptions, splitIssues } from '../lib/quotes'
 import type { Quantities } from '../lib/quotes'
@@ -152,6 +153,8 @@ export default function MatchResult({ demand, onBack, onConnect }: Props) {
                     onChange={e => setComparison({ ...comparison, notice: '', selection: { ...selection, manual: true },
                       quantities: { ...comparison.quantities, [supply.id]: Number(e.target.value) } })} /> 件
                 </label>}
+                {!checked && assigned.length > 0 && !options.some(o => o.to.id === supply.id) &&
+                  <QuoteGuide key={assigned[0].supply.id} from={assigned[0].supply} to={supply} />}
                 <PriceHistory key={version} id={supply.id} />
                 <p className="quote-reason">{reasons.join(' · ')}</p>
                 <details><summary>评分明细 · {score.toFixed(3)}</summary>
@@ -167,6 +170,7 @@ export default function MatchResult({ demand, onBack, onConnect }: Props) {
             <div><strong>{from.category} · {from.id} → {to.id}</strong>
               <p>{qty} 件可省 {formatMoney(saving)} · {delay === 0 ? '交期相同' : `交期${delay > 0 ? '延长' : '缩短'} ${Math.abs(delay)} 天`} · 替换后合计 {formatMoney(total - saving)}</p>
             </div>
+            <QuoteGuide from={from} to={to} />
             <button className="secondary-btn" disabled={busy || !!error} onClick={() => replaceOffer(from.id, to.id)}>采用替换</button>
           </li>)}</ul> : <p>当前分配量下，暂无符合规格、起订量和库存的更低价报价。</p>}
         </section>}
