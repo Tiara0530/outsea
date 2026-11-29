@@ -1,5 +1,7 @@
 # Outsea 客商对接智能系统
 
+[![CI](https://github.com/Tiara0530/outsea/actions/workflows/ci.yml/badge.svg)](https://github.com/Tiara0530/outsea/actions/workflows/ci.yml)
+
 > 知乎黑客松 S3 · 湾区共创季 —— 方向 3「出海新航路」
 > 供需双方发布需求/上架资源，AI 按成本、利润、效率、兼容性匹配最合适的客商，并撮合建立连接。
 
@@ -112,6 +114,8 @@ cd backend && python -m pytest                     # 44 项，全绿
 cd frontend && npm test && npm run typecheck && npm run build   # 23 项 + 类型检查 + 构建
 python backend/scripts/smoke.py http://127.0.0.1:8000           # 端到端冒烟，打印 SMOKE OK
 ```
+
+> 注解：推送到 GitHub 后，`CI` 工作流（`.github/workflows/ci.yml`）会在每次 push / PR 自动执行同样的校验：后端 pytest + `--demo` 算法回归 + 起服务跑 smoke，前端 vitest + typecheck + build。
 
 ## 提交与验收
 
