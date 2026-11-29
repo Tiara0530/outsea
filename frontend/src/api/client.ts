@@ -81,6 +81,8 @@ export interface SupplyInput {
 export interface ConnectionInput {
   demandId: string
   supplyIds: string[]
+  unitPrices?: Record<string, number>
+  quantities?: Record<string, number>
   skippedCategories: string[]
 }
 
@@ -109,6 +111,7 @@ export const api = {
 
   // 供给
   listSupplies: (mine = false) => request<Supply[]>(mine ? '/supplies?mine=1' : '/supplies'),
+  priceHistory: (id: string) => request<Array<{ at: string; price: number }>>(`/supplies/${encodeURIComponent(id)}/prices`),
   createSupply: (payload: SupplyInput) =>
     request<Supply>('/supplies', { method: 'POST', body: JSON.stringify(payload) }),
   updateSupply: (id: string, payload: Partial<SupplyInput>) =>

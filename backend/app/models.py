@@ -79,6 +79,15 @@ class Supply(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class SupplyPrice(Base):
+    __tablename__ = "supply_prices"
+
+    supply_id: Mapped[str] = mapped_column(ForeignKey("supplies.id"), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    price: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class Connection(Base):
     __tablename__ = "connections"
 

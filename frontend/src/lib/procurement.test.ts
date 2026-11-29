@@ -1,5 +1,7 @@
 import { assert, describe, it } from 'vitest'
 import { changeOffer, changeSkip, reconcile, recommended } from './matchSelection'
+import { allocate, changedQuotes, savingsOptions, splitIssues } from './quotes'
+import { draftKey } from './demandDraft'
 import { mergeMessages } from './conversation'
 import type { MatchItem, MatchResult, Message } from '../types'
 
@@ -49,5 +51,39 @@ describe('消息同步', () => {
   })
   it('重复轮询和迟到的发送回执不会产生第二条气泡', () => {
     assert.deepEqual(mergeMessages([message(1), message(2)], [message(2)]), [message(1), message(2)])
+  })
+})
+
+describe('拆单和比价', () => {
+  const a = offer('A', 'CPU'), b = offer('B', 'CPU')
+  a.supply.price = 320
+  a.supply.leadTime = 12
+  b.supply.price = 480
+  b.supply.leadTime = 10
+  const result = { matches_by_category: { CPU: [a, b] }, recommendedGroup: ['A'] }
+  it('新增供应商均分数量，刷新时保留手动分配', () => {
+    assert.deepEqual(allocate(result, ['A', 'B'], 101, { A: 101 }, true), { A: 51, B: 50 })
+    assert.deepEqual(allocate(result, ['A', 'B'], 100, { A: 60, B: 40 }), { A: 60, B: 40 })
+    assert.deepEqual(splitIssues(result, { A: 60, B: 40 }, 100), [])
+    assert.ok(splitIssues(result, { A: 60, B: 39 }, 100).length)
+    assert.ok(splitIssues(result, { A: 101 }, 101).length)
+  })
+  it('按转移件数计算价差、交期和合并后的可供数量', () => {
+    const alt = savingsOptions(result, { B: 100 })[0]
+    assert.deepEqual([alt.saving, alt.delay], [16000, 2])
+    assert.equal(savingsOptions(result, { A: 60, B: 40 })[0].saving, 6400)
+    assert.deepEqual(savingsOptions(result, { A: 61, B: 40 }), [])
+    assert.deepEqual(savingsOptions(result, { A: 100 }), [])
+  })
+  it('按报价编号比较变价、交期、规格不符及新上架', () => {
+    const after = { ...result, matches_by_category: { CPU: [
+      { ...a, supply: { ...a.supply, price: 300, leadTime: 11 } }, { ...b, excluded: true }, offer('C', 'CPU'),
+    ] } }
+    const lines = changedQuotes(result, after).join('\n')
+    for (const expected of ['320', '300', '12 → 11', 'B 已不符合规格', 'C 新增可选']) assert.ok(lines.includes(expected))
+    assert.deepEqual(changedQuotes(result, result), [])
+  })
+  it('同账号不同需求及其他账号的草稿独立', () => {
+    assert.equal(new Set([draftKey('jia', null), draftKey('jia', 'new'), draftKey('yi', null)]).size, 3)
   })
 })

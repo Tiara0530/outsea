@@ -68,12 +68,14 @@ describe('api client request shape', () => {
     await api.createConnection({
       demandId: 'D001',
       supplyIds: ['S001', 'S002'],
+      quantities: { S001: 100, S002: 100 },
       skippedCategories: ['电源'],
     })
     const [, init] = mock.mock.calls[0] as [string, RequestInit]
     expect(JSON.parse(String(init.body))).toEqual({
       demandId: 'D001',
       supplyIds: ['S001', 'S002'],
+      quantities: { S001: 100, S002: 100 },
       skippedCategories: ['电源'],
     })
   })

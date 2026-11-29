@@ -74,6 +74,12 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
         api.listConnections(),
       ])
       setDemands(demandList)
+      if (currentUser.role === 'buyer') {
+        try {
+          const id = sessionStorage.getItem('outsea:editor:' + currentUser.id)
+          setCurrentDemand(demandList.find(d => d.id === id && d.buyerId === currentUser.id) ?? null)
+        } catch { /* The new demand form remains available. */ }
+      }
       setSupplies(supplyList)
       setConnections(connectionList)
     } catch (err) {
@@ -81,7 +87,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
     } finally {
       setLoading(false)
     }
-  }, [currentUser.role])
+  }, [currentUser.role, currentUser.id])
   useEffect(() => { void loadAll() }, [loadAll])
 
 
@@ -99,6 +105,11 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
   function openDemand(demand: Demand | null, target: 'publish' | 'match') {
     setActionError('')
     setCurrentDemand(demand)
+    try {
+      const key = 'outsea:editor:' + currentUser.id
+      if (demand) sessionStorage.setItem(key, demand.id)
+      else sessionStorage.removeItem(key)
+    } catch { /* The editor also works without session storage. */ }
     setView(target)
   }
 
@@ -110,11 +121,11 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
     openDemand(demand, 'match')
   }
 
-  async function handleConnect(supplyIds: string[], skippedCategories: string[]) {
+  async function handleConnect(supplyIds: string[], skippedCategories: string[], quantities: Record<string, number>, unitPrices: Record<string, number>) {
     if (!currentDemand) return
     setActionError('')
     try {
-      const connection = await api.createConnection({ demandId: currentDemand.id, supplyIds, skippedCategories })
+      const connection = await api.createConnection({ demandId: currentDemand.id, supplyIds, skippedCategories, quantities, unitPrices })
       setConnections((prev) => [connection, ...prev.filter(item => item.id !== connection.id)])
       setView('connections')
     } catch (err) {

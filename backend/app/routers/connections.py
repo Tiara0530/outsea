@@ -6,7 +6,7 @@ import uuid
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from ..deps import get_current_user, get_db, require_buyer
@@ -44,7 +44,8 @@ def _is_participant(connection: Connection, user: User) -> bool:
 
 
 def _find_idempotent(
-    db: Session, demand_id: str, supply_ids: set[str]
+    db: Session, demand_id: str, quantities: dict[str, int], skipped: set[str],
+    prices: dict[str, Decimal] | None,
 ) -> Connection | None:
     candidates = db.scalars(
         select(Connection).where(
@@ -53,7 +54,10 @@ def _find_idempotent(
         )
     ).all()
     for candidate in candidates:
-        if {item.supply_id for item in candidate.items} == supply_ids:
+        if prices is not None and {i.supply_id: i.unit_price for i in candidate.items} != prices:
+            continue
+        item_quantities = {item.supply_id: item.quantity for item in candidate.items}
+        if set(candidate.skipped_categories) == skipped and item_quantities == quantities:
             return candidate
     return None
 
@@ -96,6 +100,10 @@ def create_connection(
 ):
     require_buyer(user)
 
+    # Serialize competing creates for this demand on SQLite and PostgreSQL.
+    db.execute(update(Demand).where(
+        Demand.id == payload.demand_id, Demand.buyer_id == user.id
+    ).values(id=Demand.id))
     demand = db.get(Demand, payload.demand_id)
     if demand is None:
         raise APIError(40401, "demand not found")
@@ -113,9 +121,33 @@ def create_connection(
     if inactive:
         raise APIError(40001, "supplies are inactive: " + ",".join(inactive))
 
-    existing = _find_idempotent(db, demand.id, set(payload.supply_ids))
+    quantities = payload.quantities
+    skipped = set(payload.skipped_categories)
+    if quantities is None:
+        quantities = dict.fromkeys(payload.supply_ids, demand.quantity)
+    else:
+        if quantities.keys() != by_id.keys():
+            raise APIError(40001, "每条已选报价须有且仅有一个分配数量")
+        totals: dict[str, int] = {}
+        for supply in supplies:
+            category = supply.category
+            if category not in demand.components or category in skipped:
+                raise APIError(40001, f"{category} 不在本次采购范围内")
+            qty = quantities[supply.id]
+            if qty < supply.moq or qty > supply.stock:
+                raise APIError(40001, f"{supply.id} 分配数量不符合当前起订量或库存")
+            totals[category] = totals.get(category, 0) + qty
+        if any(total != demand.quantity for total in totals.values()):
+            raise APIError(40001, f"每个已选品类须合计 {demand.quantity} 件")
+
+    prices = payload.unit_prices
+    if prices is not None and prices.keys() != by_id.keys():
+        raise APIError(40001, "每条已选报价须提供对应的确认单价")
+    existing = _find_idempotent(db, demand.id, quantities, skipped, prices)
     if existing is not None:
         return ok(connection_out(existing))
+    if prices is not None and any(prices[s.id] != s.price for s in supplies):
+        raise APIError(40902, "供应商已改价，请重新匹配并确认新单价")
 
     connection = Connection(
         id=new_id("C"),
@@ -133,7 +165,7 @@ def create_connection(
     for supply_id in payload.supply_ids:  # 保持用户勾选顺序
         supply = by_id[supply_id]
         unit_price = money(supply.price or 0)
-        subtotal = money(unit_price * demand.quantity)
+        subtotal = money(unit_price * quantities[supply_id])
         total += subtotal
         db.add(
             ConnectionItem(
@@ -143,7 +175,7 @@ def create_connection(
                 category=supply.category,
                 specs=supply.specs,
                 unit_price=unit_price,
-                quantity=demand.quantity,
+                quantity=quantities[supply_id],
                 subtotal=subtotal,
             )
         )

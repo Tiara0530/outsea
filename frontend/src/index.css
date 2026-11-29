@@ -990,3 +990,20 @@ section.login-card {
   .chat-panel { min-height: 320px; }
   .thread-list { max-height: 165px; overflow: auto; }
 }
+
+.draft-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.draft-status { color: var(--muted, #526676); margin: .5rem 0; }
+.draft-status:empty { display: none; }
+.split-field { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.split-field input { width: 6rem; padding: .35rem; }
+.comparison-changes, .budget-options { margin: 1rem 0; }
+.budget-options ul { list-style: none; margin: 0; padding: 0; }
+.budget-options li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; padding: .75rem 0; }
+.budget-options li + li { border-top: 1px solid #d8e2ea; }
+.price-history { margin: .65rem 0; font-size: .85rem; }
+.history-toggle { font: inherit; color: #175d78; background: transparent; border: 0; padding: .3rem 0; cursor: pointer; text-decoration: underline; }
+.price-chart { display: block; width: 100%; max-height: 8rem; color: #14788a; }
+.chart-dates { display: flex; justify-content: space-between; color: #4c6170; font-size: .8rem; }
+.price-history ol { max-height: 10rem; overflow: auto; padding-left: 1.5rem; }
+.history-cursor { display: grid; gap: .25rem; margin: .5rem 0; }
+.history-cursor input { width: 100%; accent-color: #14788a; }

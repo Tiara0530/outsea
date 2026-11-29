@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from decimal import Decimal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -82,6 +83,10 @@ class SupplyUpdate(_Aliased):
 class ConnectionCreate(_Aliased):
     demand_id: str = Field(alias="demandId")
     supply_ids: list[str] = Field(alias="supplyIds", min_length=1)
+    unit_prices: dict[str, Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]] | None = Field(
+        default=None, alias="unitPrices"
+    )
+    quantities: dict[str, Annotated[int, Field(strict=True, gt=0)]] | None = None
     skipped_categories: list[str] = Field(default_factory=list, alias="skippedCategories")
 
     @field_validator("supply_ids")

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, insert, literal, select
 from sqlalchemy.orm import sessionmaker
 
-from .models import Base
+from .models import Base, Supply, SupplyPrice, utcnow
 
 
 class Database:
@@ -32,6 +32,23 @@ class Database:
 
     def create_all(self) -> None:
         Base.metadata.create_all(self.engine)
+        # Existing installations start history at the time we observe the current price.
+        baseline = select(Supply.id, literal(1), Supply.price, literal(utcnow())).where(
+            ~select(SupplyPrice.supply_id).where(SupplyPrice.supply_id == Supply.id).exists()
+        )
+        with self.engine.begin() as conn:
+            if self.engine.dialect.name == "sqlite":
+                from sqlalchemy.dialects.sqlite import insert as insert_history
+            elif self.engine.dialect.name == "postgresql":
+                from sqlalchemy.dialects.postgresql import insert as insert_history
+            else:
+                insert_history = insert
+            statement = insert_history(SupplyPrice).from_select(
+                ["supply_id", "revision", "price", "recorded_at"], baseline
+            )
+            if self.engine.dialect.name in {"sqlite", "postgresql"}:
+                statement = statement.on_conflict_do_nothing()
+            conn.execute(statement)
 
     def drop_all(self) -> None:
         Base.metadata.drop_all(self.engine)

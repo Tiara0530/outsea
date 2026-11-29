@@ -131,3 +131,15 @@ def test_supply_pool_visible_to_all_logged_in_users(buyer):
     assert {"id", "supplierId", "category", "specs", "origin", "price", "moq", "stock", "leadTime", "status"} <= set(
         supplies[0]
     )
+
+
+def test_price_history_tracks_only_price_changes(buyer, supplier_a):
+    url = "/api/v1/supplies/S001"
+    def prices():
+        return [p["price"] for p in buyer.get(url + "/prices").json()["data"]]
+
+    assert prices() == [150]
+    assert supplier_a.put(url, json={"price": 160.25}).json()["code"] == 0
+    assert supplier_a.put(url, json={"price": 160.25, "stock": 250}).json()["code"] == 0
+    assert supplier_a.put(url, json={"price": 150}).json()["code"] == 0
+    assert prices() == [150, 160.25, 150]
