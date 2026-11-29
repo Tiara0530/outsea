@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..deps import get_current_user, get_db
@@ -135,24 +136,40 @@ def send_message(
 @router.post("/{conversation_id}/read")
 def mark_read(
     conversation_id: str,
+    through: int | None = Query(default=None, ge=0),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     conversation = _get_conversation(db, user, conversation_id)
-    last_seq = _last_seq(db, conversation.id)
-    read = db.get(ConversationRead, (conversation.id, user.id))
-    if read is None:
-        read = ConversationRead(
-            conversation_id=conversation.id, user_id=user.id, last_read_seq=last_seq
+    latest = _last_seq(db, conversation.id)
+    target = latest if through is None else min(through, latest)
+    key = (conversation.id, user.id)
+
+    if db.get(ConversationRead, key) is None:
+        db.add(ConversationRead(conversation_id=conversation.id, user_id=user.id, last_read_seq=target))
+        try:
+            db.flush()
+        except IntegrityError:
+            # Another tab may have created the first receipt concurrently.
+            db.rollback()
+            if db.get(ConversationRead, key) is None:
+                raise
+
+    db.execute(
+        update(ConversationRead)
+        .where(
+            ConversationRead.conversation_id == conversation.id,
+            ConversationRead.user_id == user.id,
+            ConversationRead.last_read_seq < target,
         )
-        db.add(read)
-    else:
-        read.last_read_seq = last_seq
+        .values(last_read_seq=target)
+    )
     db.commit()
+    read = db.get(ConversationRead, key)
     return ok(
         {
             "conversationId": conversation.id,
-            "lastReadSeq": last_seq,
-            "unreadCount": 0,
+            "lastReadSeq": read.last_read_seq,
+            "unreadCount": _unread_count(db, conversation, user),
         }
     )

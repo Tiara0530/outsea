@@ -94,11 +94,11 @@ export default function Payment({ connection, onPaid, onBack }: Props) {
           <tbody>
             {items.map((item) => (
               <tr key={item.supplyId}>
-                <td>{item.supplierId}</td>
-                <td>{item.category}</td>
-                <td>{formatMoney(item.unitPrice)}</td>
-                <td>{item.quantity}</td>
-                <td>{formatMoney(item.subtotal)}</td>
+                <td data-label="供应商">{item.supplierId}</td>
+                <td data-label="品类">{item.category}</td>
+                <td data-label="单价">{formatMoney(item.unitPrice)}</td>
+                <td data-label="数量">{item.quantity}</td>
+                <td data-label="小计">{formatMoney(item.subtotal)}</td>
               </tr>
             ))}
           </tbody>

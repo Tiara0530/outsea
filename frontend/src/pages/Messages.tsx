@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
-import { findConversation, peerLabel, previewText } from '../lib/conversation'
+import { findConversation, mergeMessages, peerLabel, previewText, totalUnread } from '../lib/conversation'
 import { formatClock } from '../lib/format'
 import type { Conversation, Message, ThreadRef, User } from '../types'
 
@@ -10,199 +10,162 @@ interface Props {
   onBack: () => void
 }
 
-export default function Messages({ currentUser, focus, onBack }: Props) {
-  const [conversations, setConversations] = useState<Conversation[]>([])
-  const [activeId, setActiveId] = useState<string | null>(null)
+type Composer = { draft: string; sending: boolean; error: string }
+const empty: Composer = { draft: '', sending: false, error: '' }
+
+interface PanelProps {
+  conversation: Conversation
+  user: User
+  composer: Composer
+  changeDraft: (draft: string) => void
+  send: () => Promise<Message | undefined>
+}
+
+function ThreadPanel({ conversation, user, composer, changeDraft, send }: PanelProps) {
   const [messages, setMessages] = useState<Message[]>([])
-  const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const lastSeqRef = useRef(0)
-  const pollingRef = useRef(false)
+  const bottom = useRef<HTMLDivElement>(null)
+  const followNewest = useRef(true)
 
-  const active = conversations.find((item) => item.id === activeId) || null
-
-  const refreshConversations = useCallback(async () => {
-    try {
-      const list = await api.listConversations()
-      setConversations(list)
-      setError('')
-      return list
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '会话加载失败')
-      return []
-    }
-  }, [])
-
-  const openConversation = useCallback(
-    async (conversation: Conversation) => {
-      setActiveId(conversation.id)
-      setMessages([])
-      lastSeqRef.current = 0
+  useEffect(() => {
+    let active = true
+    let cursor = 0
+    let readPending = false
+    let timer: ReturnType<typeof setTimeout>
+    async function pull() {
       try {
-        const page = await api.listMessages(conversation.id, 0)
-        setMessages(page.messages)
-        lastSeqRef.current = page.nextAfter
-        if (page.messages.length) {
-          await api.markRead(conversation.id)
-          void refreshConversations()
+        let more: boolean
+        do {
+          const page = await api.listMessages(conversation.id, cursor, 50)
+          if (!active) return
+          more = page.messages.length === 50 && page.nextAfter > cursor
+          if (page.messages.length) {
+            setMessages(previous => mergeMessages(previous, page.messages))
+            readPending = true
+          }
+          cursor = page.nextAfter
+        } while (more)
+        if (readPending) {
+          await api.markRead(conversation.id, cursor)
+          readPending = false
         }
+        if (active) setError('')
       } catch (err) {
-        setError(err instanceof Error ? err.message : '消息加载失败')
-      }
-    },
-    [refreshConversations],
-  )
-
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      setLoading(true)
-      const list = await refreshConversations()
-      if (cancelled) return
-      setLoading(false)
-      const target = findConversation(list, focus) || list[0] || null
-      if (target) await openConversation(target)
-    })()
-    return () => {
-      cancelled = true
-    }
-    // 仅首次进入时决定默认会话
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      void refreshConversations()
-    }, 5000)
-    return () => clearInterval(timer)
-  }, [refreshConversations])
-
-  useEffect(() => {
-    if (!activeId) return
-    const timer = setInterval(async () => {
-      if (pollingRef.current) return
-      pollingRef.current = true
-      try {
-        const page = await api.listMessages(activeId, lastSeqRef.current)
-        if (page.messages.length) {
-          setMessages((prev) => [...prev, ...page.messages])
-          lastSeqRef.current = page.nextAfter
-          await api.markRead(activeId)
-          void refreshConversations()
-        }
-      } catch {
-        // 轮询失败不打断输入，下一轮再试
+        if (active) setError(err instanceof Error ? err.message : '消息加载失败')
       } finally {
-        pollingRef.current = false
+        if (active) {
+          setLoading(false)
+          timer = setTimeout(pull, 3000)
+        }
       }
-    }, 3000)
-    return () => clearInterval(timer)
-  }, [activeId, refreshConversations])
+    }
+    void pull()
+    return () => { active = false; clearTimeout(timer) }
+  }, [conversation.id])
 
-  async function send() {
-    const text = draft.trim()
-    if (!text || !active) return
-    setDraft('')
-    setError('')
-    try {
-      const message = await api.sendMessage(active.id, text)
-      setMessages((prev) => (prev.some((item) => item.id === message.id) ? prev : [...prev, message]))
-      lastSeqRef.current = Math.max(lastSeqRef.current, message.seq)
-      await refreshConversations()
-    } catch (err) {
-      setDraft(text)
-      setError(err instanceof Error ? err.message : '发送失败')
+  useEffect(() => {
+    const list = bottom.current
+    if (list && followNewest.current) list.scrollTop = list.scrollHeight
+  }, [messages])
+
+  async function submit() {
+    const sent = await send()
+    if (sent) {
+      followNewest.current = true
+      setMessages(previous => mergeMessages(previous, [sent]))
     }
   }
 
-  const unreadTotal = conversations.reduce((sum, item) => sum + (item.unreadCount || 0), 0)
-
-  return (
-    <div className="page">
-      <div className="match-summary card">
-        <h2>
-          私信沟通
-          {unreadTotal > 0 && <span className="badge recommend">未读 {unreadTotal}</span>}
-        </h2>
-        <button className="secondary-btn" onClick={onBack}>
-          返回
-        </button>
-      </div>
-
-      {error && <div className="error-bar">{error}</div>}
-
-      {loading ? (
-        <div className="card empty-state">正在加载会话…</div>
-      ) : conversations.length === 0 ? (
-        <div className="card empty-state">
-          <p className="hint">
-            暂无可沟通的会话。建立连接（生成意向单）后，买卖双方即可在这里私信。
-          </p>
-        </div>
-      ) : (
-        <div className="chat-layout">
-          <aside className="thread-list">
-            {conversations.map((conversation) => (
-              <div
-                key={conversation.id}
-                className={`thread-item ${active?.id === conversation.id ? 'active' : ''}`}
-                onClick={() => void openConversation(conversation)}
-              >
-                <strong>
-                  {peerLabel(currentUser.role, conversation)}
-                  <span className="supply-id">{conversation.connectionId}</span>
-                  {conversation.unreadCount > 0 && (
-                    <span className="thread-unread">{conversation.unreadCount}</span>
-                  )}
-                </strong>
-                <p className="hint">{conversation.categories.join('、')}</p>
-                <p className="thread-preview">{previewText(conversation)}</p>
-              </div>
-            ))}
-          </aside>
-          <section className="card chat-panel">
-            {active ? (
-              <>
-                <h2>
-                  与 {peerLabel(currentUser.role, active)} 的会话
-                  <span className="supply-id">
-                    意向单 {active.connectionId} · {active.categories.join('、')}
-                  </span>
-                </h2>
-                <div className="chat-messages">
-                  {messages.length === 0 && <p className="hint">还没有消息，打个招呼吧。</p>}
-                  {messages.map((message) => (
-                    <div
-                      key={message.id}
-                      className={`chat-bubble-row ${message.senderId === currentUser.id ? 'mine' : ''}`}
-                    >
-                      <div className="chat-bubble">
-                        <span className="chat-sender">{message.senderId}</span>
-                        <p>{message.text}</p>
-                        <span className="chat-time">{formatClock(message.at)}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="chat-input-row">
-                  <input
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && void send()}
-                    placeholder="输入消息，回车发送"
-                  />
-                  <button className="primary-btn" onClick={() => void send()} disabled={!draft.trim()}>
-                    发送
-                  </button>
-                </div>
-              </>
-            ) : (
-              <p className="hint">从左侧选择一个会话开始沟通。</p>
-            )}
-          </section>
-        </div>
-      )}
+  return <section className="card chat-panel">
+    <h2>与{peerLabel(user.role, conversation)}的会话 <span className="supply-id">{conversation.connectionId}</span></h2>
+    {error && <p className="error-bar" role="status">{error}，正在重试。</p>}
+    <div className="chat-messages" ref={bottom} role="log" aria-label="聊天记录"
+      onScroll={e => { const el = e.currentTarget; followNewest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 56 }}>
+      {!messages.length && <p className="hint">{loading ? '正在加载消息…' : '还没有消息，打个招呼吧。'}</p>}
+      {messages.map(m => <div key={m.id} className={m.senderId === user.id ? 'chat-bubble-row mine' : 'chat-bubble-row'}>
+        <div className="chat-bubble"><span className="chat-sender">{m.senderId}</span>
+          <p>{m.text}</p><time className="chat-time">{formatClock(m.at)}</time></div>
+      </div>)}
     </div>
-  )
+    {composer.error && <p className="error-bar" role="alert">{composer.error}</p>}
+    <form className="chat-input-row" onSubmit={e => { e.preventDefault(); void submit() }}>
+      <input aria-label="消息内容" placeholder="输入消息，回车发送" value={composer.draft} maxLength={2000}
+        onKeyDown={e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault() }}
+        onChange={e => changeDraft(e.target.value)} readOnly={composer.sending} />
+      <button type="submit" className="primary-btn" disabled={composer.sending || !composer.draft.trim()}>{composer.sending ? '发送中…' : '发送'}</button>
+    </form>
+  </section>
+}
+
+export default function Messages({ currentUser, focus, onBack }: Props) {
+  const [list, setList] = useState<Conversation[]>([])
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [composers, setComposers] = useState<Record<string, Composer>>({})
+  const inFlight = useRef(new Set<string>())
+
+  useEffect(() => {
+    let active = true
+    let timer: ReturnType<typeof setTimeout>
+    async function refresh() {
+      try {
+        const data = await api.listConversations()
+        if (!active) return
+        setList(data)
+        setChosen(previous => data.some(c => c.id === previous) ? previous : (findConversation(data, focus) || data[0])?.id ?? null)
+        setError('')
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : '会话加载失败')
+      } finally {
+        if (active) {
+          setLoading(false)
+          timer = setTimeout(refresh, 5000)
+        }
+      }
+    }
+    void refresh()
+    return () => { active = false; clearTimeout(timer) }
+  }, [focus])
+
+  function updateComposer(id: string, patch: Partial<Composer>) {
+    setComposers(previous => ({ ...previous, [id]: { ...empty, ...previous[id], ...patch } }))
+  }
+
+  async function send(id: string) {
+    const text = composers[id]?.draft.trim()
+    if (!text || inFlight.current.has(id)) return
+    inFlight.current.add(id)
+    updateComposer(id, { sending: true, error: '' })
+    try {
+      const sent = await api.sendMessage(id, text)
+      updateComposer(id, { draft: '', sending: false })
+      return sent
+    } catch (err) {
+      updateComposer(id, { sending: false, error: err instanceof Error ? err.message : '发送失败，请重试' })
+    } finally {
+      inFlight.current.delete(id)
+    }
+  }
+
+  const active = list.find(c => c.id === chosen)
+  const unread = totalUnread(list)
+  return <div className="page">
+    <header className="match-summary card"><h2>私信沟通 {unread > 0 && <span className="badge recommend">未读 {unread}</span>}</h2>
+      <button className="secondary-btn" onClick={onBack}>返回</button></header>
+    {error && <p className="error-bar" role="status">{error}，正在重试。</p>}
+    {!active ? <div className="card empty-state">{loading ? '正在加载会话…' : '建立意向单后，可在这里联系对方。'}</div> :
+      <div className="chat-layout">
+        <aside className="thread-list" aria-label="会话列表">{list.map(c =>
+          <button type="button" key={c.id} aria-pressed={active.id === c.id} onClick={() => setChosen(c.id)}
+            className={active.id === c.id ? 'thread-item active' : 'thread-item'}>
+            <strong>{peerLabel(currentUser.role, c)} <small>{c.connectionId}</small></strong>
+            {c.unreadCount > 0 && <span className="thread-unread">{c.unreadCount}</span>}
+            <span className="thread-preview">{c.categories.join('、')} · {previewText(c)}</span>
+          </button>)}</aside>
+        <ThreadPanel key={active.id} conversation={active} user={currentUser} composer={composers[active.id] ?? empty}
+          changeDraft={draft => updateComposer(active.id, { draft })} send={() => send(active.id)} />
+      </div>}
+  </div>
 }

@@ -140,9 +140,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ text }),
     }),
-  markRead: (conversationId: string) =>
+  markRead: (conversationId: string, through?: number) =>
     request<{ conversationId: string; lastReadSeq: number; unreadCount: number }>(
-      `/conversations/${conversationId}/read`,
+      `/conversations/${conversationId}/read${through === undefined ? '' : `?through=${through}`}`,
       { method: 'POST' },
     ),
 }

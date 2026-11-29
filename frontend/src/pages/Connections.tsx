@@ -71,15 +71,15 @@ export default function Connections({ currentUser, connections, demands, onMessa
               <tbody>
                 {items.map((item) => (
                   <tr key={item.supplyId}>
-                    <td>
+                    <td data-label="供应商">
                       {item.supplierId} <span className="supply-id">{item.supplyId}</span>
                     </td>
-                    <td>{item.category}</td>
-                    <td>{item.specs}</td>
-                    <td>{formatMoney(item.unitPrice)}</td>
-                    <td>{item.quantity}</td>
-                    <td>{formatMoney(item.subtotal)}</td>
-                    <td>
+                    <td data-label="品类">{item.category}</td>
+                    <td data-label="规格">{item.specs}</td>
+                    <td data-label="单价">{formatMoney(item.unitPrice)}</td>
+                    <td data-label="数量">{item.quantity}</td>
+                    <td data-label="小计">{formatMoney(item.subtotal)}</td>
+                    <td data-label="联系">
                       <button
                         className="secondary-btn"
                         onClick={() => onMessage(connection.id, item.supplierId)}

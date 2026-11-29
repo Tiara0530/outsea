@@ -122,3 +122,18 @@ def test_empty_message_is_rejected(buyer):
 
 def test_conversations_require_login(client):
     assert client.get("/api/v1/conversations").json()["code"] == 40101
+
+
+def test_read_acknowledges_only_loaded_messages(login_as, buyer):
+    _create_connection(buyer)
+    cid = _conversation_for(buyer, "a")["id"]
+    supplier = login_as("a")
+    for text in ["已加载", "稍后抵达"]:
+        buyer.post(f"/api/v1/conversations/{cid}/messages", json={"text": text})
+
+    def read(seq):
+        return supplier.post(f"/api/v1/conversations/{cid}/read", params={"through": seq}).json()["data"]
+
+    assert read(1) == {"conversationId": cid, "lastReadSeq": 1, "unreadCount": 1}
+    assert read(0)["lastReadSeq"] == 1
+    assert read(99) == {"conversationId": cid, "lastReadSeq": 2, "unreadCount": 0}

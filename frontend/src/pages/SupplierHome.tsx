@@ -170,16 +170,16 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
           <tbody>
             {supplies.map((s) => (
               <tr key={s.id} className={s.supplierId === currentUser.id ? 'my-row' : ''}>
-                <td>{s.id}</td>
-                <td>{s.supplierId}</td>
-                <td>{s.category}</td>
-                <td>{s.specs}</td>
-                <td>¥{s.price}</td>
-                <td>{s.moq}</td>
-                <td>{s.stock}</td>
-                <td>{s.leadTime} 天</td>
-                <td>{s.origin}</td>
-                <td>
+                <td data-label="编号">{s.id}</td>
+                <td data-label="供应商">{s.supplierId}</td>
+                <td data-label="品类">{s.category}</td>
+                <td data-label="规格">{s.specs}</td>
+                <td data-label="单价">¥{s.price}</td>
+                <td data-label="起订量">{s.moq}</td>
+                <td data-label="库存">{s.stock}</td>
+                <td data-label="交期">{s.leadTime} 天</td>
+                <td data-label="发货地">{s.origin}</td>
+                <td data-label="操作">
                   <button className="secondary-btn" disabled={submitting} onClick={() => edit(s)}>编辑</button>
                   <button className="secondary-btn" disabled={submitting} onClick={() => void remove(s)}>下架</button>
                 </td>

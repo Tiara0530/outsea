@@ -9,7 +9,7 @@ import Payment from './pages/Payment'
 import { DEMAND_JIA } from './mock/data'
 import { api, ApiError, SESSION_EXPIRED } from './api/client'
 import type { DemandInput, SupplyInput } from './api/client'
-import type { Connection, Demand, MatchResult as MatchResultData, Supply, ThreadRef, User } from './types'
+import type { Connection, Demand, Supply, ThreadRef, User } from './types'
 
 type View = 'publish' | 'match' | 'connections' | 'home' | 'messages' | 'payment'
 
@@ -57,15 +57,11 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
   const [supplies, setSupplies] = useState<Supply[]>([])
   const [connections, setConnections] = useState<Connection[]>([])
   const [currentDemand, setCurrentDemand] = useState<Demand | null>(null)
-  const [result, setResult] = useState<MatchResultData | null>(null)
   const [thread, setThread] = useState<ThreadRef | null>(null)
   const [paymentId, setPaymentId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
-  const [matchError, setMatchError] = useState('')
-  const [matchVersion, setMatchVersion] = useState(0)
-  const [matching, setMatching] = useState(false)
   const step = view === 'publish' ? 0 : view === 'match' ? 1 : view === 'connections' ? 2 : -1
 
   const loadAll = useCallback(async () => {
@@ -88,18 +84,6 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
   }, [currentUser.role])
   useEffect(() => { void loadAll() }, [loadAll])
 
-  useEffect(() => {
-    if (view !== 'match' || !currentDemand) return
-    let active = true
-    setMatching(true)
-    setMatchError('')
-    api.matchDemand(currentDemand.id).then((data) => {
-      if (active) setResult(data)
-    }).catch((err) => {
-      if (active) setMatchError(err instanceof Error ? err.message : '匹配失败')
-    }).finally(() => { if (active) setMatching(false) })
-    return () => { active = false }
-  }, [view, currentDemand, matchVersion])
 
   async function refreshOrders() {
     setLoadError('')
@@ -114,8 +98,6 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
 
   function openDemand(demand: Demand | null, target: 'publish' | 'match') {
     setActionError('')
-    setMatchError('')
-    setResult(null)
     setCurrentDemand(demand)
     setView(target)
   }
@@ -181,7 +163,6 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
           </div>
         </div>
         <div className="topbar-right">
-          <span className="mock-badge">真实后端 · 数据已持久化</span>
           <span className="user-chip">
             {currentUser.name} · {currentUser.role === 'buyer' ? '需求方' : '供给方'}
           </span>
@@ -258,20 +239,10 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
             <BuyerHome key={currentDemand?.id ?? 'new'} editing={!!currentDemand}
               initial={currentDemand ?? { ...DEMAND_JIA, buyerId: currentUser.id }} onPublish={handlePublish} />
           </>
-        ) : view === 'match' && currentDemand ? (matching || matchError || !result ? (
-          <section className="card" aria-live="polite">
-            <h2>需求 {currentDemand.id}</h2>
-            {matchError ? <><p>{matchError}</p><button onClick={() => setMatchVersion(v => v + 1)}>重试匹配</button></> : '正在匹配…'}
-          </section>
+        ) : view === 'match' && currentDemand ? (
+          <MatchResult key={currentDemand.id} demand={currentDemand}
+            onBack={() => setView('publish')} onConnect={handleConnect} />
         ) : (
-          <MatchResult
-            demand={currentDemand}
-            result={result}
-            onBack={() => setView('publish')}
-            onRematch={() => setMatchVersion(v => v + 1)}
-            onConnect={handleConnect}
-          />
-        )) : (
           <Connections
             currentUser={currentUser}
             connections={connections}
