@@ -2,20 +2,31 @@
 
 用法：
     python main.py --host 127.0.0.1 --port 8000      # 另开一个终端
-    python scripts/smoke.py [http://127.0.0.1:8000]
+    python scripts/smoke.py [http://127.0.0.1:8000] [--skip-spa]
 
+--skip-spa：跳过静态首页检查（CI 没有前端构建产物时使用）。
 脚本自带断言，全部通过才会打印 SMOKE OK；任何一步失败都会抛错并以非 0 退出。
 """
 
 from __future__ import annotations
 
-import sys
+import argparse
 from datetime import date, timedelta
 
 import httpx
 
-ROOT = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000").rstrip("/")
-BASE = ROOT + "/api/v1"
+DEFAULT_ROOT = "http://127.0.0.1:8000"
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Outsea 端到端冒烟")
+    parser.add_argument("base_url", nargs="?", default=DEFAULT_ROOT, help="服务根地址")
+    parser.add_argument(
+        "--skip-spa",
+        action="store_true",
+        help="跳过静态首页检查（CI 无前端构建产物时使用）",
+    )
+    return parser.parse_args(argv)
 
 
 def call(client: httpx.Client, method: str, path: str, expect: int = 0, **kwargs):
@@ -28,18 +39,23 @@ def call(client: httpx.Client, method: str, path: str, expect: int = 0, **kwargs
 
 
 def main() -> None:
-    # 0. 健康检查 + 静态首页（单容器部署时由 FastAPI 托管前端）
-    with httpx.Client(base_url=ROOT, timeout=10) as guest:
+    args = parse_args()
+    root = args.base_url.rstrip("/")
+    api_base = root + "/api/v1"
+
+    # 0. 健康检查（+ 单容器部署时由 FastAPI 托管的静态首页）
+    with httpx.Client(base_url=root, timeout=10) as guest:
         health = call(guest, "GET", "/api/v1/health")
         assert health["status"] == "up"
         assert health["dependencies"]["database"] == "up"
-        homepage = guest.get("/")
-        assert homepage.status_code == 200 and "Outsea" in homepage.text, "SPA 首页未托管"
+        if not args.skip_spa:
+            homepage = guest.get("/")
+            assert homepage.status_code == 200 and "Outsea" in homepage.text, "SPA 首页未托管"
         unauthorized = guest.get("/api/v1/demands").json()
         assert unauthorized["code"] == 40101, "未登录访问应返回 40101"
 
     deadline = (date.today() + timedelta(days=30)).isoformat()
-    with httpx.Client(base_url=BASE, timeout=10) as buyer:
+    with httpx.Client(base_url=api_base, timeout=10) as buyer:
         user = call(buyer, "POST", "/auth/login", json={"account": "jia", "password": "123456"})
         assert user["role"] == "buyer" and user["id"] == "jia"
 
@@ -119,7 +135,7 @@ def main() -> None:
             json={"text": text},
         )
 
-    with httpx.Client(base_url=BASE, timeout=10) as supplier:
+    with httpx.Client(base_url=api_base, timeout=10) as supplier:
         call(supplier, "POST", "/auth/login", json={"account": "a", "password": "123456"})
         received = call(supplier, "GET", "/connections")
         assert any(item["id"] == connection["id"] for item in received)
@@ -137,7 +153,7 @@ def main() -> None:
         )
         call(supplier, "POST", f"/conversations/{conversation['id']}/read")
 
-    with httpx.Client(base_url=BASE, timeout=10) as buyer_again:
+    with httpx.Client(base_url=api_base, timeout=10) as buyer_again:
         call(buyer_again, "POST", "/auth/login", json={"account": "jia", "password": "123456"})
         conversations = call(buyer_again, "GET", "/conversations")
         mine = next(item for item in conversations if item["id"] == conversation["id"])
@@ -147,8 +163,8 @@ def main() -> None:
         mine = next(item for item in conversations if item["id"] == conversation["id"])
         assert mine["unreadCount"] == 0
 
-        # 价格快照：供应商改价不影响已建意向单
-        supplier_client = httpx.Client(base_url=BASE, timeout=10)
+        # 价格快照：供应商改价不影响已建意向单（测完还原价格，保证脚本可重复执行）
+        supplier_client = httpx.Client(base_url=api_base, timeout=10)
         try:
             call(
                 supplier_client,
@@ -157,12 +173,16 @@ def main() -> None:
                 json={"account": "a", "password": "123456"},
             )
             call(supplier_client, "PUT", "/supplies/S001", json={"price": 777})
-        finally:
-            supplier_client.close()
 
-        detail = call(buyer_again, "GET", f"/connections/{connection['id']}")
-        assert detail["totalAmount"] == 5200, "价格快照被破坏"
-        assert detail["items"][0]["unitPrice"] == 150
+            detail = call(buyer_again, "GET", f"/connections/{connection['id']}")
+            assert detail["totalAmount"] == 5200, "价格快照被破坏"
+            assert detail["items"][0]["unitPrice"] == 150
+        finally:
+            try:
+                call(supplier_client, "PUT", "/supplies/S001", json={"price": 150})
+            except Exception:  # 清理失败不掩盖主断言
+                pass
+            supplier_client.close()
 
     print("SMOKE OK")
     print(f"  demand={demand['id']} connection={connection['id']} total={detail['totalAmount']}")
