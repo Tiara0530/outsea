@@ -8,11 +8,12 @@ interface ComponentRow {
 }
 
 interface Props {
+  editing: boolean
   initial: Demand
   onPublish: (fields: DemandInput) => Promise<void>
 }
 
-export default function BuyerHome({ initial, onPublish }: Props) {
+export default function BuyerHome({ initial, editing, onPublish }: Props) {
   const [buyerId] = useState(initial.buyerId)
   const [product, setProduct] = useState(initial.product)
   const [quantity, setQuantity] = useState(initial.quantity)
@@ -30,17 +31,26 @@ export default function BuyerHome({ initial, onPublish }: Props) {
   }
 
   async function submit() {
+    const categories = new Set<string>()
+    for (const [i, row] of rows.entries()) {
+      const category = row.category.trim()
+      if (!category || !row.spec.trim()) return setError(`请补全第 ${i + 1} 行的品类和规格`)
+      if (categories.has(category)) return setError(`第 ${i + 1} 行的「${category}」重复了`)
+      categories.add(category)
+    }
     const components = Object.fromEntries(
       rows.filter((r) => r.category.trim() && r.spec.trim()).map((r) => [r.category.trim(), r.spec.trim()]),
     )
     if (!product.trim()) return setError('请填写产品名称')
     if (!Object.keys(components).length) return setError('请至少填写一个品类及对应规格')
-    if (quantity <= 0) return setError('采购数量需大于 0')
+    if (!Number.isInteger(quantity) || quantity < 1) return setError('采购数量须为正整数')
     if (budget <= 0) return setError('预算需大于 0')
     setError('')
     setSubmitting(true)
     try {
       await onPublish({ product, components, quantity, deliveryAddress, budget, deadline })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '需求保存失败')
     } finally {
       setSubmitting(false)
     }
@@ -49,7 +59,7 @@ export default function BuyerHome({ initial, onPublish }: Props) {
   return (
     <div className="page">
       <div className="demo-tip">
-        演示主线：需求方「甲」采购 100 台主机。表单已预填演示数据，可直接点击底部「发布需求并 AI 匹配」，也可修改后观察匹配变化。
+        {editing ? `编辑需求 ${initial.id}` : '新建采购需求 · 已预填 100 台主机的演示样例'}
       </div>
 
       <div className="form-grid">
@@ -119,7 +129,7 @@ export default function BuyerHome({ initial, onPublish }: Props) {
       <div className="action-bar">
         <span className="hint">发布后系统立即按成本 / 利润 / 效率 / 兼容性进行匹配</span>
         <button className="primary-btn" onClick={submit} disabled={submitting}>
-          {submitting ? '发布中…' : '发布需求并 AI 匹配 →'}
+          {submitting ? '保存中…' : editing ? '保存修改并匹配' : '发布需求并 AI 匹配 →'}
         </button>
       </div>
     </div>

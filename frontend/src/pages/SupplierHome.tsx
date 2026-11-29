@@ -1,43 +1,69 @@
 import { useState } from 'react'
 import type { SupplyInput } from '../api/client'
 import type { Connection, Demand, Supply, User } from '../types'
+import { itemsOfSupplier } from '../lib/connection'
+import { formatMoney } from '../lib/format'
+
+const EXAMPLE: SupplyInput = { category: 'CPU', specs: 'i5-13600 LGA1700', origin: '苏州', price: 200, moq: 10, stock: 100, leadTime: 9 }
 
 interface Props {
   currentUser: User
   supplies: Supply[]
   connections: Connection[]
   demands: Demand[]
-  onAdd: (fields: SupplyInput) => Promise<void>
+  onRemove: (id: string) => Promise<void>
+  onRefresh: () => Promise<void>
+  onSave: (fields: SupplyInput, id: string | null) => Promise<void>
   onMessage: (connectionId: string, supplierId: string) => void
 }
 
-export default function SupplierHome({ currentUser, supplies, connections, demands, onAdd, onMessage }: Props) {
-  const [category, setCategory] = useState('CPU')
-  const [specs, setSpecs] = useState('i5-13600 LGA1700')
-  const [origin, setOrigin] = useState('苏州')
-  const [price, setPrice] = useState(200)
-  const [moq, setMoq] = useState(10)
-  const [stock, setStock] = useState(100)
-  const [leadTime, setLeadTime] = useState(9)
+export default function SupplierHome({ currentUser, supplies, connections, demands, onSave, onRemove, onRefresh, onMessage }: Props) {
+  const [fields, setFields] = useState<SupplyInput>(EXAMPLE)
+  const [editing, setEditing] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const { category, specs, origin, price, moq, stock, leadTime } = fields
+  const categories = [...new Set(supplies.map(s => s.category))]
 
-  const categories = [...new Set(supplies.map((s) => s.category))]
+  function edit(s: Supply | null) {
+    setEditing(s?.id ?? null)
+    setFields(s ?? EXAMPLE)
+    setError('')
+    setNotice('')
+  }
 
-  const received = connections.filter((c) =>
-    c.supplyIds.some((id) => supplies.find((s) => s.id === id)?.supplierId === currentUser.id),
-  )
+  async function remove(s: Supply) {
+    if (!window.confirm(`下架「${s.category} · ${s.specs}」？原意向单会保留。`)) return
+    setSubmitting(true)
+    setError('')
+    setNotice('')
+    try {
+      await onRemove(s.id)
+      if (editing === s.id) edit(null)
+      setNotice(`${s.id} 已下架`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '下架失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   async function submit() {
+    setNotice('')
     if (!category.trim()) return setError('请填写品类（需与需求方品类名完全一致）')
     if (!specs.trim()) return setError('请填写规格描述')
     if (price <= 0) return setError('单价需大于 0')
+    if (![moq, stock, leadTime].every(n => Number.isInteger(n) && n >= 0)) return setError('MOQ、库存及交期须为非负整数')
     setError('')
     setSubmitting(true)
     try {
-      await onAdd({ category: category.trim(), specs: specs.trim(), origin, price, moq, stock, leadTime })
-      setNotice(`${currentUser.id} · ${category.trim()} 已上架。需求方「重新匹配」后即可看到该供给。`)
+      await onSave({ category: category.trim(), specs: specs.trim(), origin, price, moq, stock, leadTime }, editing)
+      const message = editing ? `${editing} 已保存` : `${category} 已上架`
+      edit(null)
+      setNotice(message)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '保存失败')
     } finally {
       setSubmitting(false)
     }
@@ -50,7 +76,7 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
       </div>
 
       <section className="card">
-        <h2>上架供给</h2>
+        <h2>{editing ? `编辑供给 ${editing}` : '上架供给'}</h2>
         <div className="field-row">
           <label className="field">
             <span>供给方标识（当前账号）</span>
@@ -58,7 +84,7 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
           </label>
           <label className="field">
             <span>品类 *</span>
-            <input list="category-list" value={category} onChange={(e) => setCategory(e.target.value)} />
+            <input list="category-list" value={category} onChange={(e) => setFields({ ...fields, category: e.target.value })} />
             <datalist id="category-list">
               {categories.map((c) => (
                 <option key={c} value={c} />
@@ -67,53 +93,53 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
           </label>
           <label className="field">
             <span>发货地</span>
-            <input value={origin} onChange={(e) => setOrigin(e.target.value)} />
+            <input value={origin} onChange={(e) => setFields({ ...fields, origin: e.target.value })} />
           </label>
         </div>
         <label className="field">
           <span>规格描述 *（多个关键字用空格分隔）</span>
-          <input value={specs} onChange={(e) => setSpecs(e.target.value)} placeholder="如：i5-13600 LGA1700" />
+          <input value={specs} onChange={(e) => setFields({ ...fields, specs: e.target.value })} placeholder="如：i5-13600 LGA1700" />
         </label>
         <div className="field-row four">
           <label className="field">
             <span>单价（元）*</span>
-            <input type="number" value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+            <input type="number" value={price} onChange={(e) => setFields({ ...fields, price: Number(e.target.value) })} />
           </label>
           <label className="field">
             <span>MOQ</span>
-            <input type="number" value={moq} onChange={(e) => setMoq(Number(e.target.value))} />
+            <input type="number" value={moq} onChange={(e) => setFields({ ...fields, moq: Number(e.target.value) })} />
           </label>
           <label className="field">
             <span>库存</span>
-            <input type="number" value={stock} onChange={(e) => setStock(Number(e.target.value))} />
+            <input type="number" value={stock} onChange={(e) => setFields({ ...fields, stock: Number(e.target.value) })} />
           </label>
           <label className="field">
             <span>交期（天）</span>
-            <input type="number" value={leadTime} onChange={(e) => setLeadTime(Number(e.target.value))} />
+            <input type="number" value={leadTime} onChange={(e) => setFields({ ...fields, leadTime: Number(e.target.value) })} />
           </label>
         </div>
         {error && <div className="error-bar">{error}</div>}
         <button className="primary-btn" onClick={submit} disabled={submitting}>
-          {submitting ? '上架中…' : '上架供给'}
+          {submitting ? '处理中…' : editing ? '保存修改' : '上架供给'}
         </button>
+        {editing && <button disabled={submitting} onClick={() => edit(null)}>取消编辑</button>}
         {notice && <div className="success-bar">{notice}</div>}
       </section>
 
       <section className="card">
-        <h2>收到的意向单（{received.length}）</h2>
-        {received.length === 0 ? (
+        <h2>收到的意向单（{connections.length}）</h2>
+        <button className="secondary-btn" disabled={submitting} onClick={onRefresh}>刷新意向单</button>
+        {connections.length === 0 ? (
           <p className="hint">暂无需求方与你建立连接。</p>
         ) : (
-          received.map((c) => {
+          connections.map((c) => {
             const demand = demands.find((d) => d.id === c.demandId)
-            const mine = c.supplyIds
-              .map((id) => supplies.find((s) => s.id === id))
-              .filter((s): s is Supply => s !== undefined && s.supplierId === currentUser.id)
+            const mine = itemsOfSupplier(c.items, currentUser.id)
             return (
               <div className="received-row" key={c.id}>
                 <span>
-                  意向单 {c.id} · 需求方 {demand?.buyerId} · {demand?.product} × {demand?.quantity} · 我方供给：
-                  {mine.map((s) => `${s.category}（¥${s.price}）`).join('、')}
+                  意向单 {c.id} · 需求方 {c.buyerId} · {demand?.product} · 我方供给：
+                  {mine.map((s) => `${s.category} ${formatMoney(s.unitPrice)} × ${s.quantity}，小计 ${formatMoney(s.subtotal)}`).join('、')}
                 </span>
                 <button className="secondary-btn" onClick={() => onMessage(c.id, currentUser.id)}>
                   私信需求方
@@ -125,7 +151,7 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
       </section>
 
       <section className="card">
-        <h2>已上架供给（{supplies.length}）</h2>
+        <h2>我的在架供给（{supplies.length}）</h2>
         <table className="table">
           <thead>
             <tr>
@@ -138,6 +164,7 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
               <th>库存</th>
               <th>交期</th>
               <th>发货地</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -152,6 +179,10 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
                 <td>{s.stock}</td>
                 <td>{s.leadTime} 天</td>
                 <td>{s.origin}</td>
+                <td>
+                  <button className="secondary-btn" disabled={submitting} onClick={() => edit(s)}>编辑</button>
+                  <button className="secondary-btn" disabled={submitting} onClick={() => void remove(s)}>下架</button>
+                </td>
               </tr>
             ))}
           </tbody>

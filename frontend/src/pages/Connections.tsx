@@ -50,7 +50,7 @@ export default function Connections({ currentUser, connections, demands, onMessa
             </div>
             <p>
               {demand
-                ? `${demand.product} × ${demand.quantity} · 收货地 ${demand.deliveryAddress || '未填写'}`
+                ? `${demand.product} · 收货地 ${demand.deliveryAddress || '未填写'}`
                 : `需求 ${connection.demandId} · 共 ${items.length} 条供给`}
             </p>
             {connection.skippedCategories?.length > 0 && (
@@ -100,11 +100,11 @@ export default function Connections({ currentUser, connections, demands, onMessa
                     {connection.paymentMethod || '模拟支付'} · 流水号 {connection.txnNo}
                   </span>
                 </div>
-              ) : (
+              ) : connection.status === 'connected' ? (
                 <button className="primary-btn" onClick={() => onPay(connection.id)}>
                   去支付 →
                 </button>
-              )}
+              ) : null}
             </div>
           </section>
         )

@@ -39,6 +39,21 @@ describe('api client request shape', () => {
     expect(init.credentials).toBe('include')
   })
 
+  it('updates the existing demand without posting a new one', async () => {
+    const mock = stubFetch(envelope({ id: 'D1' }))
+    const fields = { product: '主机', quantity: 100, budget: 50000, components: { CPU: 'LGA1700' }, deliveryAddress: '柏林', deadline: '' }
+    await api.updateDemand('D1', fields)
+    expect(mock.mock.calls[0][0]).toBe('/api/v1/demands/D1')
+    expect(mock.mock.calls[0][1].method).toBe('PUT')
+    expect(JSON.parse(mock.mock.calls[0][1].body)).toEqual(fields)
+  })
+
+  it('loads only the supplier’s own listings for management', async () => {
+    const mock = stubFetch(envelope([]))
+    await api.listSupplies(true)
+    expect(mock.mock.calls[0][0]).toBe('/api/v1/supplies?mine=1')
+  })
+
   it('serializes login credentials as JSON', async () => {
     const mock = stubFetch(envelope({ id: 'jia' }))
     await api.login({ account: 'jia', password: '123456' })
