@@ -1,5 +1,7 @@
 import { formatMoney, statusLabel } from '../lib/format'
 import type { Connection, Demand, User } from '../types'
+import { downloadOrder } from '../lib/orderTools'
+import { connectionTotal } from '../lib/connection'
 
 interface Props {
   currentUser: User
@@ -36,7 +38,7 @@ export default function Connections({ currentUser, connections, demands, onMessa
       {mine.map((connection) => {
         const demand = demands.find((item) => item.id === connection.demandId)
         const items = connection.items || []
-        const total = items.reduce((sum, item) => sum + (Number(item.subtotal) || 0), 0)
+        const total = connectionTotal(connection)
         return (
           <section className="card connection-card" key={connection.id}>
             <div className="connection-head">
@@ -47,10 +49,11 @@ export default function Connections({ currentUser, connections, demands, onMessa
                 </span>
               </h2>
               <span className="hint">需求 {connection.demandId}</span>
+              <button className="secondary-btn" onClick={() => downloadOrder(connection)}>导出明细 CSV</button>
             </div>
             <p>
               {demand
-                ? `${demand.product} × ${demand.quantity} · 收货地 ${demand.deliveryAddress || '未填写'}`
+                ? `${demand.product} · 收货地 ${demand.deliveryAddress || '未填写'}`
                 : `需求 ${connection.demandId} · 共 ${items.length} 条供给`}
             </p>
             {connection.skippedCategories?.length > 0 && (
@@ -71,15 +74,15 @@ export default function Connections({ currentUser, connections, demands, onMessa
               <tbody>
                 {items.map((item) => (
                   <tr key={item.supplyId}>
-                    <td>
+                    <td data-label="供应商">
                       {item.supplierId} <span className="supply-id">{item.supplyId}</span>
                     </td>
-                    <td>{item.category}</td>
-                    <td>{item.specs}</td>
-                    <td>{formatMoney(item.unitPrice)}</td>
-                    <td>{item.quantity}</td>
-                    <td>{formatMoney(item.subtotal)}</td>
-                    <td>
+                    <td data-label="品类">{item.category}</td>
+                    <td data-label="规格">{item.specs}</td>
+                    <td data-label="单价">{formatMoney(item.unitPrice)}</td>
+                    <td data-label="数量">{item.quantity}</td>
+                    <td data-label="小计">{formatMoney(item.subtotal)}</td>
+                    <td data-label="联系">
                       <button
                         className="secondary-btn"
                         onClick={() => onMessage(connection.id, item.supplierId)}
@@ -100,11 +103,11 @@ export default function Connections({ currentUser, connections, demands, onMessa
                     {connection.paymentMethod || '模拟支付'} · 流水号 {connection.txnNo}
                   </span>
                 </div>
-              ) : (
+              ) : connection.status === 'connected' ? (
                 <button className="primary-btn" onClick={() => onPay(connection.id)}>
                   去支付 →
                 </button>
-              )}
+              ) : null}
             </div>
           </section>
         )

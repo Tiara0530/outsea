@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .db import Database
 from .demo import DEMO_PASSWORD, DEMO_USERS, SUPPLIES, demo_demand
-from .models import Demand, Supply, User, money
+from .models import Demand, Supply, SupplyPrice, User, money
 from .security import hash_password
 
 
@@ -65,6 +65,8 @@ def seed(db: Session, *, force: bool = False) -> dict:
             )
         )
 
+    db.flush()
+    db.add_all(SupplyPrice(supply_id=item["id"], revision=1, price=money(item["price"])) for item in SUPPLIES)
     db.commit()
     return {
         "seeded": True,

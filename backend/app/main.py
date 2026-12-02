@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from . import envelope
 from .config import Settings, get_settings
 from .db import Database
-from .routers import auth, connections, conversations, demands, health, match, supplies
+from .routers import auth, connections, conversations, demands, health, match, supplies, zhihu
 from .seed import seed_if_empty
 
 logger = logging.getLogger("outsea.app")
@@ -24,6 +24,7 @@ ROUTERS = (
     demands.router,
     supplies.router,
     match.router,
+    zhihu.router,
     connections.router,
     conversations.router,
 )

@@ -136,3 +136,36 @@ def test_price_snapshot_survives_supply_price_change(login_as, buyer):
 def test_anonymous_cannot_create_connection(client):
     body = _create(client).json()
     assert body["code"] == 40101
+
+
+def test_split_snapshot_and_allocation_identity(buyer):
+    def split(a, b):
+        return buyer.post("/api/v1/connections", json={
+            "demandId": "D001", "supplyIds": ["S003", "S008"],
+            "quantities": {"S003": a, "S008": b},
+        }).json()
+
+    first = split(60, 40)["data"]
+    assert first["totalAmount"] == 38400
+    assert [x["quantity"] for x in first["items"]] == [60, 40]
+    assert split(60, 40)["data"]["id"] == first["id"]
+    assert split(40, 60)["data"]["id"] != first["id"]
+    for a, b in [(60, 39), (10, 90), (95, 5), (True, 99), (60.5, 39.5)]:
+        assert split(a, b)["code"] == 40001
+    missing = buyer.post("/api/v1/connections", json={
+        "demandId": "D001", "supplyIds": ["S003", "S008"], "quantities": {"S003": 100},
+    }).json()
+    assert missing["code"] == 40001
+
+
+def test_order_confirms_displayed_unit_prices(buyer, login_as):
+    payload = {"demandId": "D001", "supplyIds": ["S003"], "quantities": {"S003": 100},
+               "unitPrices": {"S003": 320}}
+    first = buyer.post("/api/v1/connections", json=payload).json()["data"]
+    assert login_as("c").put("/api/v1/supplies/S003", json={"price": 300}).json()["code"] == 0
+    payload["unitPrices"]["S003"] = 310
+    assert buyer.post("/api/v1/connections", json=payload).json()["code"] == 40902
+    payload["unitPrices"]["S003"] = 300
+    second = buyer.post("/api/v1/connections", json=payload).json()["data"]
+    assert first["id"] != second["id"]
+    assert second["totalAmount"] == 30000

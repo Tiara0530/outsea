@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import { connectionTotal } from '../lib/connection'
 import { formatMoney } from '../lib/format'
 import type { Connection } from '../types'
@@ -16,24 +16,39 @@ export default function Payment({ connection, onPaid, onBack }: Props) {
   const [method, setMethod] = useState(METHODS[0])
   const [paying, setPaying] = useState(false)
   const [error, setError] = useState('')
-  const [paid, setPaid] = useState<Connection | null>(null)
+  const [needsCheck, setNeedsCheck] = useState(false)
+  const paid = connection.status === 'paid' ? connection : null
 
   const items = connection.items || []
   const total = connectionTotal(connection)
+
+  async function checkStatus() {
+    try {
+      const updated = await api.getConnection(connection.id)
+      onPaid(updated)
+      setNeedsCheck(false)
+      setError(updated.status === 'connected' ? '意向单仍待支付，请确认后重试。' : '')
+    } catch {
+      setNeedsCheck(true)
+      setError('暂时无法核对支付结果，请恢复网络后查询。')
+    }
+  }
 
   async function pay() {
     setPaying(true)
     setError('')
     try {
-      const updated = await api.payConnection(connection.id, method)
-      setPaid(updated)
-      onPaid(updated)
+      if (needsCheck) await checkStatus()
+      else onPaid(await api.payConnection(connection.id, method))
     } catch (err) {
-      setError(err instanceof Error ? err.message : '支付失败，请稍后重试')
+      if (err instanceof ApiError && [40902, 50001].includes(err.code)) await checkStatus()
+      else setError(err instanceof Error ? err.message : '支付失败，请稍后重试')
     } finally {
       setPaying(false)
     }
   }
+
+  if (connection.status === 'cancelled') return <section className="card"><h2>意向单已取消</h2><button onClick={onBack}>返回意向单</button></section>
 
   if (paid) {
     return (
@@ -79,11 +94,11 @@ export default function Payment({ connection, onPaid, onBack }: Props) {
           <tbody>
             {items.map((item) => (
               <tr key={item.supplyId}>
-                <td>{item.supplierId}</td>
-                <td>{item.category}</td>
-                <td>{formatMoney(item.unitPrice)}</td>
-                <td>{item.quantity}</td>
-                <td>{formatMoney(item.subtotal)}</td>
+                <td data-label="供应商">{item.supplierId}</td>
+                <td data-label="品类">{item.category}</td>
+                <td data-label="单价">{formatMoney(item.unitPrice)}</td>
+                <td data-label="数量">{item.quantity}</td>
+                <td data-label="小计">{formatMoney(item.subtotal)}</td>
               </tr>
             ))}
           </tbody>
@@ -114,7 +129,7 @@ export default function Payment({ connection, onPaid, onBack }: Props) {
             返回意向单
           </button>
           <button className="primary-btn" onClick={() => void pay()} disabled={paying}>
-            {paying ? '支付处理中…' : `确认支付 ${formatMoney(total)}`}
+            {paying ? '处理中…' : needsCheck ? '查询支付结果' : `确认支付 ${formatMoney(total)}`}
           </button>
         </div>
       </section>

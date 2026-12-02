@@ -19,6 +19,8 @@ export class ApiError extends Error {
   }
 }
 
+export const SESSION_EXPIRED = 'outsea:session-expired'
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
@@ -38,6 +40,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(50001, `后端响应异常（HTTP ${response.status}）`)
   }
   if (!body || body.code !== 0) {
+    if (body?.code === 40101 && !path.startsWith('/auth/') && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(SESSION_EXPIRED))
+    }
     throw new ApiError(body?.code ?? 50001, body?.message || `请求失败（${body?.code ?? 'unknown'}）`)
   }
   return body.data
@@ -73,9 +78,18 @@ export interface SupplyInput {
   leadTime: number
 }
 
+export interface ZhihuReference {
+  title: string
+  author: string
+  excerpt: string
+  url: string
+}
+
 export interface ConnectionInput {
   demandId: string
   supplyIds: string[]
+  unitPrices?: Record<string, number>
+  quantities?: Record<string, number>
   skippedCategories: string[]
 }
 
@@ -99,13 +113,21 @@ export const api = {
   createDemand: (payload: DemandInput) =>
     request<Demand>('/demands', { method: 'POST', body: JSON.stringify(payload) }),
 
+  updateDemand: (id: string, payload: DemandInput) =>
+    request<Demand>(`/demands/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+
   // 供给
-  listSupplies: () => request<Supply[]>('/supplies'),
+  listSupplies: (mine = false) => request<Supply[]>(mine ? '/supplies?mine=1' : '/supplies'),
+  priceHistory: (id: string) => request<Array<{ at: string; price: number }>>(`/supplies/${encodeURIComponent(id)}/prices`),
   createSupply: (payload: SupplyInput) =>
     request<Supply>('/supplies', { method: 'POST', body: JSON.stringify(payload) }),
   updateSupply: (id: string, payload: Partial<SupplyInput>) =>
     request<Supply>(`/supplies/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteSupply: (id: string) => request<Supply>(`/supplies/${id}`, { method: 'DELETE' }),
+
+  zhihuReferences: (query: string) => request<{ status: 'live' | 'unconfigured'; sources: ZhihuReference[] }>(
+    '/references/zhihu?q=' + encodeURIComponent(query),
+  ),
 
   // 匹配
   matchDemand: (id: string) => request<MatchResult>(`/match/${id}`),
@@ -132,9 +154,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ text }),
     }),
-  markRead: (conversationId: string) =>
+  markRead: (conversationId: string, through?: number) =>
     request<{ conversationId: string; lastReadSeq: number; unreadCount: number }>(
-      `/conversations/${conversationId}/read`,
+      `/conversations/${conversationId}/read${through === undefined ? '' : `?through=${through}`}`,
       { method: 'POST' },
     ),
 }

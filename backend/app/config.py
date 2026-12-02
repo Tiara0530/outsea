@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
@@ -46,6 +46,8 @@ class Settings(BaseSettings):
 
     # 单容器部署时由 FastAPI 托管前端构建产物
     static_dir: str = str(PROJECT_DIR / "frontend" / "dist")
+
+    zhihu_access_secret: SecretStr | None = None
 
     seed_on_startup: bool = True
 

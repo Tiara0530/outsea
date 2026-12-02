@@ -44,12 +44,14 @@ export default function Login({ onLogin, serverError }: Props) {
     <div className="login-page">
       <div className="login-hero">
         <span className="brand-logo">Outsea</span>
-        <h1>客商对接智能系统</h1>
-        <p>需求发布 · 供给上架 · AI 匹配撮合 · 买卖双方私信</p>
+        <h1>出海企业生产对接平台</h1>
+        <p>为海外产品对接生产伙伴，比较部件报价，与供应商沟通合作。</p>
         <p className="hint">
           演示环境：密码统一为 123456；登录后可随时在右上角切换账号，体验买卖双方双视角。
         </p>
       </div>
+
+      <p className="demo-preview-entry"><a href="/demo/index.html">免登录体验企业找厂工作台 →</a></p>
 
       <div className="login-layout">
         <section className="card login-form">

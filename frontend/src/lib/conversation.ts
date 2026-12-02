@@ -1,4 +1,4 @@
-import type { Conversation, ThreadRef } from '../types'
+import type { Conversation, Message, ThreadRef } from '../types'
 
 export function findConversation(
   conversations: Conversation[],
@@ -25,4 +25,10 @@ export function totalUnread(conversations: Conversation[]): number {
 
 export function previewText(conversation: Conversation): string {
   return conversation.lastMessage?.text || '暂无消息，点击开始沟通'
+}
+
+export function mergeMessages(existing: Message[], incoming: Message[]): Message[] {
+  const byId = new Map(existing.map(message => [message.id, message]))
+  for (const message of incoming) byId.set(message.id, message)
+  return [...byId.values()].sort((a, b) => a.seq - b.seq)
 }
