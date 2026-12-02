@@ -169,8 +169,8 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
         <div className="brand">
           <span className="brand-logo">Outsea</span>
           <div>
-            <h1>客商对接智能系统</h1>
-            <p>需求发布 · 供给上架 · AI 匹配撮合 · 私信沟通</p>
+            <h1>出海企业生产对接平台</h1>
+            <p>生产备料 · 供给匹配 · 合作意向 · 厂商沟通</p>
           </div>
         </div>
         <div className="topbar-right">

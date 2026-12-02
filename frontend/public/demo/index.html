@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f7f5ec" />
-    <title>OUTSEA · 出海决策工作台</title>
+    <title>OUTSEA · 企业生产对接工作台</title>
     <style>
       :root {
         --paper: #f7f5ec;
@@ -960,12 +960,12 @@
           ><i class="logo" aria-hidden="true"></i>OUTSEA</a
         >
         <nav class="navlinks" aria-label="主导航">
-          <button data-view="market">市场洞察</button><button data-view="price">价格分析</button
-          ><button data-view="signal">知乎信号</button>
+          <button data-view="market">市场洞察</button><button data-view="price">物料核价</button
+          ><button data-view="signal">技术选型</button>
         </nav>
         <div class="navend">
           <span class="sample">交互演示</span
-          ><button class="btn small yellow" data-view="market">打开工作台</button>
+          ><button class="btn small yellow" data-view="factory">打开工作台</button>
         </div>
       </div>
     </header>
@@ -973,18 +973,18 @@
       <section class="hero" aria-labelledby="headline">
         <div>
           <p class="eyebrow">
-            <span>GLOBAL MARKET INTELLIGENCE</span><i class="bars" aria-hidden="true"></i>
+            <span>GLOBAL MANUFACTURING</span><i class="bars" aria-hidden="true"></i>
           </p>
-          <h1 id="headline">让出海决策<br /><mark>更有依据</mark></h1>
+          <h1 id="headline">为出海产品<br /><mark>找到制造商</mark></h1>
           <p class="intro">
-            把市场需求、供应商报价与知乎选型依据放在一起，<br
+            把产品规格、首批数量和贴牌要求交给候选工厂，<br
               class="widebreak"
-            />看清每一笔采购的价格和交期。
+            />一起确认样机、量产排期和报价。
           </p>
           <div class="actions">
-            <button class="btn blue" data-view="market">体验决策工作台</button
+            <button class="btn blue" data-view="factory">查看候选工厂</button
             ><button class="btn" data-view="price">
-              <i class="play" aria-hidden="true"></i>试算采购方案
+              <i class="play" aria-hidden="true"></i>试算物料成本
             </button>
           </div>
         </div>
@@ -1012,9 +1012,9 @@
           ><span><b><span class="wideword">产品</span>价格追踪</b><small>查看报价走势，试算拆单成本</small></span
           ><i class="open-icon"></i>
         </button>
-        <button class="feature" data-view="market">
+        <button class="feature" data-view="factory">
           <span class="tile market" aria-hidden="true"><i></i></span
-          ><span><b>市场趋势<span class="wideword">分析</span></b><small>按区域与周期观察需求变化</small></span
+          ><span><b>工厂能力<span class="wideword">对比</span></b><small>核对起订量、打样与贴牌要求</small></span
           ><i class="open-icon"></i>
         </button>
         <button class="feature" data-view="signal">
@@ -1025,13 +1025,26 @@
       </div>
       <section id="workbench" class="workspace" aria-label="交互决策工作台">
         <nav class="rail" aria-label="工作台视图">
-          <h2>决策工作台</h2>
-          <button data-view="market" aria-pressed="true"><em>▥</em>市场概览</button
+          <h2>生产对接工作台</h2>
+          <button data-view="factory" aria-pressed="true"><em>▦</em>找工厂</button>
+          <button data-view="market" aria-pressed="false"><em>▥</em>市场概览</button
           ><button data-view="price" aria-pressed="false"><em>◇</em>报价分析</button
           ><button data-view="signal" aria-pressed="false"><em>✧</em>选型依据</button
-          ><button data-view="report" aria-pressed="false"><em>▤</em>决策摘要</button>
+          ><button data-view="report" aria-pressed="false"><em>▤</em>询价草稿</button>
         </nav>
-        <section class="panel" id="market" aria-labelledby="market-title">
+        <section class="panel" id="factory" aria-labelledby="factory-title">
+          <div class="paneltop"><div><h2 id="factory-title" tabindex="-1">德国市场 · 贴牌台式机项目</h2>
+          <p>企业生产简报：先打样 2 台，首批量产 100 台，需机身贴标及德文包装。</p></div></div>
+          <div class="boxes"><article class="box"><h3>比较候选工厂</h3>
+          <p class="note">以下两家为虚构的工厂样例，用于体验询价流程。</p>
+          <label for="factory-choice">本次询价对象</label>
+          <select id="factory-choice"><option value="assembly">A 厂 · 整机组装</option><option value="design">B 厂 · 设计与试制</option></select>
+          <p class="summary" id="factory-profile" aria-live="polite"></p></article>
+          <article class="box"><h3>需要工厂回复什么？</h3><p id="factory-questions"></p>
+          <p class="note">报价范围含样机、量产加工、包装及运输，各项由厂商分别填写。</p>
+          <button class="btn small yellow" data-view="report">预览询价草稿</button></article></div>
+        </section>
+        <section class="panel" id="market" hidden aria-labelledby="market-title">
           <div class="paneltop">
             <div>
               <h2 id="market-title" tabindex="-1">全球市场趋势</h2>
@@ -1070,8 +1083,8 @@
         <section class="panel" id="price" hidden aria-labelledby="price-title">
           <div class="paneltop">
             <div>
-              <h2 id="price-title" tabindex="-1">供应商报价与拆单</h2>
-              <p>LGA1700 平台 · 100 件 CPU 采购</p>
+              <h2 id="price-title" tabindex="-1">试算 CPU 物料成本</h2>
+              <p>贴牌台式机 · 首批 100 台 · 每台 1 件 CPU</p>
             </div>
             <button class="textlink" data-view="signal">查看选型依据</button>
           </div>
@@ -1100,7 +1113,7 @@
               <label for="qty">i7 采购件数</label
               ><input id="qty" class="range" type="range" min="20" max="100" step="10" value="60" />
               <p class="note">i9 库存 80 件；两家起订量均为 10 件。</p>
-              <p>采购总额 <strong id="price-total"></strong></p>
+              <p>CPU 小计 <strong id="price-total"></strong></p>
               <p class="summary" id="tradeoff"></p>
               <button class="btn small yellow" id="apply" type="button">采用全 i7 方案</button>
             </div>
@@ -1148,7 +1161,7 @@
                 maxlength="240"
                 placeholder="例如：接受多等两天，换取更低采购成本"
               />
-              <button class="btn small" id="save">保存到决策摘要</button>
+              <button class="btn small" id="save">保存到询价草稿</button>
               <p class="feedback" id="saved" role="status"></p>
             </div>
           </div>
@@ -1156,10 +1169,11 @@
         <section class="panel" id="report" hidden aria-labelledby="report-title">
           <div class="paneltop">
             <div>
-              <h2 id="report-title" tabindex="-1">本次决策摘要</h2>
-              <p>汇总当前市场窗口、采购分配和已保存的选型理由</p>
+              <h2 id="report-title" tabindex="-1">生产询价草稿</h2>
+              <p>询价单含生产规格与待回复事项；内部摘要另含预算及选型理由。</p>
             </div>
-            <button class="btn small" id="export">下载摘要</button>
+            <button class="btn small" id="export">下载询价单</button>
+            <button class="textlink" id="export-internal">下载内部核价摘要</button>
           </div>
           <ol class="report-lines" id="report-lines"></ol>
           <button class="textlink" data-view="price">返回调整采购方案</button>
@@ -1170,7 +1184,7 @@
         </div>
       </section>
     </main>
-    <footer class="wrap bottom"><span>OUTSEA · 出海采购决策</span><a href="#top">返回顶部</a></footer>
+    <footer class="wrap bottom"><span>OUTSEA · 企业生产对接</span><a href="#top">返回顶部</a></footer>
     <script>
       (function boot() {
         "use strict";
@@ -1214,7 +1228,7 @@
         })) {
           priceData[key] = values.map((v, i) => ({ v, t: end - (values.length - 1 - i) * 3 * day }));
         }
-        let view = "market",
+        let view = "factory",
           period = 30,
           region = "global",
           lastSplit = 60,
@@ -1402,18 +1416,41 @@
           el("qty-c2").textContent = m + " 件";
           el("price-total").textContent = currency(total);
           el("tradeoff").textContent = m
-            ? `分批到货：${m} 件 i9 预计第 10 天到，${n} 件 i7 第 12 天到。全选 i7 可省 ${currency(total - 32000)}。`
-            : "100 件 i7 预计第 12 天到，总额 " + currency(total) + "。请确认型号能满足用途。";
+            ? `配件供货周期：${m} 件 i9 预计 10 天供货，${n} 件 i7 需 12 天供货。全选 i7 可省 ${currency(total - 32000)}。`
+            : "100 件 i7 预计 12 天供货，总额 " + currency(total) + "。请确认型号能满足用途。";
           el("apply").textContent = m ? "采用全 i7 方案" : "恢复拆单方案";
           el("qty").setAttribute("aria-valuetext", n + " 件 i7，" + m + " 件 i9");
+        }
+        const factories = {
+          assembly: { name: "A 厂 · 整机组装（演示）", profile: "公模组装、整机测试、机身贴标。示例起订量 100 台，可承接首批规模。", questions: "请确认 2 台样机的费用与周期、100 台可排产日期，以及德文包装的起订量。" },
+          design: { name: "B 厂 · 设计与试制（演示）", profile: "机箱结构设计与工程样机。示例量产起订量 300 台，本次 100 台需要协商。", questions: "请单报 2 台工程样机、设计费与模具费，并确认能否试产 100 台及对应单价。" }
+        };
+        function selectedFactory() { return factories[el("factory-choice").value]; }
+        function showFactory() {
+          const item = selectedFactory();
+          el("factory-profile").textContent = item.profile;
+          el("factory-questions").textContent = item.questions;
+        }
+        el("factory-choice").addEventListener("change", showFactory);
+        showFactory();
+        function inquiryLines() {
+          const { n, m } = allocation();
+          return [
+            `询价对象 · ${selectedFactory().name}`,
+            "产品与目标 · 德国市场贴牌台式机，2 台样机，首批量产 100 台；机身贴标、德文包装。",
+            `初步配置 · LGA1700，i7-13700 × ${n} 台，i9-13900 × ${m} 台；请分别确认可承接的配置。`,
+            selectedFactory().questions,
+            "请分列样机费、量产加工费、包装费、运输及税费，并注明币种、报价有效期及预计排产时间。"
+          ];
         }
         function reportLines() {
           const { n, m, total } = allocation(),
             series = data("market");
           return [
+            ...inquiryLines(),
             `${regions[region]}市场 · ${date(series[0].t)} 至 ${date(end)}，需求指数 ${digits(series.at(-1).v)}，较期初 ${signed(change(series))}。`,
-            `采购 100 件 · i7-13700 × ${n}，i9-13900 × ${m}，合计 ${currency(total)}。`,
-            `预计到货 · ${m ? `${m} 件第 10 天、` : ""}${n} 件第 12 天。`,
+            `企业内部 CPU 预算参考（未含整机加工、样机及物流） · i7-13700 × ${n}，i9-13900 × ${m}，合计 ${currency(total)}。`,
+            `配件报价供货周期 · ${m ? `${m} 件第 10 天、` : ""}${n} 件第 12 天。`,
             saved ? "采购用途 · " + (saved.purpose || "未填写") : "采购用途 · 未填写",
             saved ? "选型理由 · " + saved.reason : "选型理由 · 尚未记录，可前往「选型依据」补充。",
           ];
@@ -1429,7 +1466,7 @@
         }
         function setView(next) {
           view = next;
-          for (const id of ["market", "price", "signal", "report"]) el(id).hidden = id !== next;
+          for (const id of ["factory", "market", "price", "signal", "report"]) el(id).hidden = id !== next;
           for (const b of document.querySelectorAll(".rail button"))
             b.setAttribute("aria-pressed", String(b.dataset.view === next));
           if (next === "market") market();
@@ -1524,21 +1561,22 @@
           el("saved").textContent = status;
           setView("report");
         };
-        el("export").onclick = () => {
-          const source = "数据口径：市场指数与历史曲线为演示样本，现价取自项目样例报价。";
+        function downloadText(title, lines) {
           const url = URL.createObjectURL(
-            new Blob(["\uFEFFOUTSEA · 采购决策摘要\n\n", reportLines().join("\n"), "\n\n", source], {
+            new Blob(["\uFEFFOUTSEA · ", title, "\n\n", lines.join("\n")], {
               type: "text/plain;charset=utf-8",
             }),
           );
           const a = document.createElement("a");
           a.href = url;
-          a.download = "OUTSEA-采购决策摘要.txt";
+          a.download = "OUTSEA-" + title + ".txt";
           document.body.append(a);
           a.click();
           a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 1500);
-        };
+        }
+        el("export").onclick = () => downloadText("生产询价草稿", inquiryLines());
+        el("export-internal").onclick = () => downloadText("内部核价摘要", reportLines());
         function redraw() {
           poster();
           if (view === "price" || view === "market") chart(view);
