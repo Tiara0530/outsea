@@ -1,0 +1,1557 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f5ec" />
+    <title>OUTSEA · 出海决策工作台</title>
+    <style>
+      :root {
+        --paper: #f7f5ec;
+        --ink: #171717;
+        --blue: #1959db;
+        --yellow: #ffda53;
+        --mint: #b9dfc9;
+        --red: #ec5037;
+        --line: #cbc8b9;
+        --muted: #575950;
+        --panel: #fffdf4;
+        --r: 6px;
+        font-family: "DM Sans", "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+        color: var(--ink);
+        background: var(--paper);
+        font-size: 16px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      button,
+      a,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      a,
+      input,
+      select,
+      summary {
+        touch-action: manipulation;
+      }
+      button {
+        color: inherit;
+        cursor: pointer;
+      }
+      button {
+        background: none;
+        border: 0;
+      }
+      a {
+        color: inherit;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid var(--blue);
+        outline-offset: 4px;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      figure {
+        margin: 0;
+      }
+      button:disabled {
+        cursor: default;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 16px;
+      }
+      .wrap {
+        width: min(1376px, 92%);
+        margin-inline: auto;
+      }
+      .nav {
+        border-bottom: 2px solid;
+        background: var(--paper);
+      }
+      .navin {
+        min-height: 72px;
+        display: flex;
+        align-items: center;
+        gap: 36px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 11px;
+        font:
+          900 29px/1 "Arial Black",
+          "Segoe UI",
+          sans-serif;
+        letter-spacing: -1.7px;
+        text-decoration: none;
+      }
+      .logo {
+        position: relative;
+        width: 50px;
+        height: 32px;
+        display: inline-block;
+      }
+      .logo:before {
+        content: "";
+        position: absolute;
+        width: 32px;
+        height: 32px;
+        background: var(--yellow);
+        border-radius: 50%;
+      }
+      .logo:after {
+        content: "";
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 35px;
+        height: 32px;
+        clip-path: polygon(50% 0, 100% 100%, 0 100%);
+        background: var(--blue);
+      }
+      .navlinks {
+        display: flex;
+        gap: 25px;
+        border-left: 1px solid var(--line);
+        padding-left: 32px;
+      }
+      .navlinks button {
+        font-size: 0.91rem;
+        font-weight: 700;
+        padding: 8px 0;
+      }
+      .navlinks button:hover {
+        color: var(--blue);
+      }
+      .navend {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .sample {
+        font-size: 0.82rem;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .sample:before {
+        content: "";
+        display: inline-block;
+        margin-right: 0.45em;
+        width: 0.62em;
+        height: 0.62em;
+        border: 1px solid var(--ink);
+        background: var(--mint);
+        border-radius: 50%;
+      }
+      .btn,
+      .feature {
+        border: 1.8px solid var(--ink);
+        border-radius: var(--r);
+        box-shadow: 3px 3px 0 var(--ink);
+        font-weight: 750;
+        transition:
+          transform 0.16s,
+          box-shadow 0.16s;
+      }
+      .btn {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.65em;
+        padding: 12px 20px;
+        text-decoration: none;
+        background: var(--panel);
+      }
+      .btn:hover,
+      .feature:hover {
+        transform: translate(-1px, -2px);
+        box-shadow: 4px 5px 0 var(--ink);
+      }
+      .btn:active,
+      .feature:active {
+        transform: translate(2px, 2px);
+        box-shadow: none;
+      }
+      .btn.blue {
+        background: var(--blue);
+        color: white;
+      }
+      .btn.yellow {
+        background: var(--yellow);
+      }
+      .btn.small {
+        font-size: 0.88rem;
+        padding: 9px 15px;
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4%;
+        align-items: center;
+        padding: clamp(31px, 3.3vw, 59px) 1.6% clamp(30px, 3vw, 48px);
+      }
+      .eyebrow,
+      .mono,
+      .panel-id {
+        font-family: "IBM Plex Mono", Consolas, monospace;
+        letter-spacing: 0.08em;
+      }
+      .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 0.77rem;
+        font-weight: 700;
+      }
+      .bars {
+        display: inline-block;
+        width: 58px;
+        height: 7px;
+        background: linear-gradient(
+          to right,
+          var(--blue) 33.33%,
+          var(--red) 33.33% 66.66%,
+          var(--yellow) 66.66%
+        );
+      }
+      h1 {
+        font-size: clamp(2.9rem, 5.35vw, 5.55rem);
+        font-weight: 950;
+        letter-spacing: -0.07em;
+        line-height: 1.14;
+        margin: 15px 0 20px;
+      }
+      h1 mark {
+        display: inline-block;
+        color: var(--ink);
+        background: var(--yellow);
+        padding: 0 0.1em 0.055em 0.035em;
+        box-shadow: 5px 5px 0 var(--ink);
+        margin-top: 0.06em;
+      }
+      .intro {
+        font-size: clamp(1rem, 1.22vw, 1.17rem);
+        line-height: 1.7;
+        letter-spacing: 0.015em;
+        color: #363935;
+      }
+      .actions {
+        display: flex;
+        gap: 13px;
+        margin-top: 21px;
+        flex-wrap: wrap;
+      }
+      .play {
+        width: 0;
+        height: 0;
+        border-top: 5px solid transparent;
+        border-bottom: 5px solid transparent;
+        border-left: 8px solid currentColor;
+      }
+      .heroart {
+        aspect-ratio: 1.73;
+        position: relative;
+        isolation: isolate;
+        width: 100%;
+        max-width: 610px;
+        justify-self: end;
+      }
+      .half,
+      .square,
+      .disc,
+      .artlines,
+      .trig,
+      .sheet {
+        position: absolute;
+      }
+      .half {
+        height: 79%;
+        width: 31%;
+        top: 1%;
+        left: 4%;
+        background: var(--yellow);
+        border: 2px solid;
+        border-radius: 100% 0 0 100% / 50% 0 0 50%;
+      }
+      .square {
+        width: 29%;
+        height: 41%;
+        right: 5%;
+        top: 3%;
+        border: 2px solid;
+        background: var(--blue);
+      }
+      .artlines {
+        width: 11%;
+        height: 44%;
+        right: 0;
+        top: 50%;
+        background: repeating-linear-gradient(to right, var(--ink) 0 3px, transparent 3px 10px);
+      }
+      .trig {
+        width: 14%;
+        height: 33%;
+        left: 6%;
+        bottom: 3%;
+        background: var(--ink);
+        clip-path: polygon(100% 0, 100% 100%, 0 100%);
+      }
+      .disc {
+        width: 22%;
+        aspect-ratio: 1;
+        right: 3%;
+        bottom: 0;
+        border-radius: 50%;
+        background: var(--red);
+        border: 2px solid;
+        z-index: 2;
+      }
+      .sheet {
+        left: 21%;
+        right: 13%;
+        top: 18%;
+        bottom: 15%;
+        background: var(--panel);
+        border: 2px solid;
+        border-radius: 6px;
+        box-shadow: 6px 6px var(--ink);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .sheethead {
+        border-bottom: 2px solid;
+        padding: 3% 5%;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font:
+          800 clamp(9px, 0.85vw, 13px)/1.1 Consolas,
+          monospace;
+        letter-spacing: 0.12em;
+      }
+      .sheethead i {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--red);
+      }
+      .sheethead i:nth-child(2) {
+        background: var(--yellow);
+      }
+      .sheethead i:nth-child(3) {
+        background: var(--blue);
+      }
+      .sheethead b {
+        margin-left: auto;
+      }
+      .mini {
+        display: grid;
+        grid-template-columns: 68% 32%;
+        flex: 1;
+        min-height: 0;
+      }
+      .miniplot {
+        padding: 8%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .miniplot canvas {
+        width: 100%;
+        height: 75%;
+      }
+      .baseline {
+        height: 2px;
+        background: var(--ink);
+        margin-top: 8%;
+      }
+      .minibars {
+        border-left: 2px solid;
+        padding: 14% 14% 10%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 10%;
+      }
+      .barplot {
+        height: 52%;
+        display: flex;
+        gap: 6%;
+        align-items: flex-end;
+      }
+      .barplot b {
+        width: 29%;
+        height: 45%;
+        background: var(--blue);
+        border: 1.5px solid;
+      }
+      .barplot b:nth-child(2) {
+        height: 70%;
+        background: var(--yellow);
+      }
+      .barplot b:nth-child(3) {
+        height: 100%;
+        background: var(--red);
+      }
+      .minibars i {
+        width: 90%;
+        height: 2px;
+        background: var(--ink);
+      }
+      .minibars i:last-child {
+        width: 55%;
+      }
+      .features {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+        margin: 0 0 30px;
+      }
+      .feature {
+        text-align: left;
+        background: var(--panel);
+        display: grid;
+        grid-template-columns: 48px 1fr auto;
+        gap: 14px;
+        align-items: center;
+        padding: 17px 19px;
+      }
+      .feature b {
+        font-size: clamp(1rem, 1.3vw, 1.28rem);
+        display: block;
+      }
+      .feature small {
+        display: block;
+        color: var(--muted);
+        font-weight: 450;
+        margin-top: 4px;
+        font-size: 0.85rem;
+      }
+      .tile {
+        width: 46px;
+        height: 46px;
+        border-radius: 4px;
+        display: grid;
+        place-items: center;
+        font-size: 1.6rem;
+        font-weight: 800;
+      }
+      .tile.market {
+        background: var(--blue);
+        color: white;
+      }
+      .tile.price {
+        background: var(--yellow);
+      }
+      .tile.signal {
+        background: var(--red);
+        color: white;
+      }
+      .tile.price i {
+        width: 19px;
+        height: 19px;
+        transform: rotate(45deg);
+        border: 2px solid;
+        position: relative;
+      }
+      .tile.price i:after {
+        content: "";
+        position: absolute;
+        right: 2px;
+        top: 2px;
+        width: 3px;
+        height: 3px;
+        border-radius: 100%;
+        background: var(--ink);
+      }
+      .tile.market i {
+        height: 21px;
+        width: 24px;
+        background:
+          linear-gradient(to top, #fff 45%, transparent 45%) left/5px 100% no-repeat,
+          linear-gradient(to top, #fff 70%, transparent 70%) center/5px 100% no-repeat,
+          linear-gradient(#fff, #fff) right/5px 100% no-repeat;
+      }
+      .open-icon {
+        width: 9px;
+        height: 9px;
+        border: solid var(--ink);
+        border-width: 1.5px 1.5px 0 0;
+        transform: rotate(45deg);
+      }
+      .workspace {
+        border: 2px solid var(--ink);
+        border-radius: 7px;
+        overflow: hidden;
+        background: var(--panel);
+        display: grid;
+        grid-template-columns: 172px minmax(0, 1fr);
+        margin-bottom: 30px;
+      }
+      .rail {
+        padding: 23px 15px;
+        border-right: 1.5px solid var(--ink);
+        background: #efece0;
+      }
+      .rail h2 {
+        font-size: 0.94rem;
+        margin: 0 6px 17px;
+      }
+      .rail button {
+        width: 100%;
+        padding: 11px 12px;
+        border-radius: 4px;
+        text-align: left;
+        display: flex;
+        gap: 11px;
+        align-items: center;
+        white-space: nowrap;
+        font-weight: 650;
+        font-size: 0.92rem;
+      }
+      .rail button[aria-pressed="true"] {
+        background: var(--ink);
+        color: white;
+      }
+      .rail button:not([aria-pressed="true"]):hover {
+        background: #dedbcd;
+      }
+      .rail em {
+        font-style: normal;
+        min-width: 18px;
+        text-align: center;
+      }
+      .panel {
+        padding: 23px 27px 24px;
+        min-width: 0;
+      }
+      .panel[hidden] {
+        display: none;
+      }
+      .paneltop {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+      }
+      .paneltop h2 {
+        font-size: clamp(1.25rem, 1.8vw, 1.65rem);
+        letter-spacing: -0.045em;
+      }
+      .paneltop p,
+      .note {
+        font-size: 0.88rem;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+      .paneltop p {
+        margin-top: 4px;
+      }
+      .periods {
+        display: flex;
+        gap: 4px;
+      }
+      .periods button,
+      .pick {
+        border: 1px solid var(--ink);
+        border-radius: 4px;
+        padding: 5px 9px;
+        font:
+          700 0.84rem/1.3 Consolas,
+          monospace;
+      }
+      .periods button[aria-pressed="true"],
+      .pick[aria-pressed="true"] {
+        background: var(--yellow);
+      }
+      .analysis {
+        display: grid;
+        grid-template-columns: minmax(0, 1.8fr) minmax(210px, 1fr);
+        gap: 24px;
+      }
+      .axisrow,
+      .numberrow {
+        display: flex;
+        gap: 9px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      .big {
+        font-size: 1.95rem;
+        line-height: 1;
+        font-weight: 830;
+        letter-spacing: -0.06em;
+      }
+      .chip {
+        font:
+          700 0.84rem/1.3 Consolas,
+          monospace;
+        background: var(--mint);
+        padding: 3px 7px;
+        border-radius: 3px;
+      }
+      .chart {
+        display: block;
+        width: 100%;
+        height: 146px;
+        margin-top: 8px;
+      }
+      .chart:focus-visible {
+        outline: 2px solid var(--blue);
+      }
+      .aside {
+        border-left: 1px solid var(--line);
+        padding-left: 20px;
+      }
+      .aside h3,
+      .box h3 {
+        font-size: 1rem;
+        margin-bottom: 11px;
+      }
+      .insight {
+        display: flex;
+        align-items: baseline;
+        gap: 9px;
+        border-top: 1px solid var(--line);
+        padding: 10px 0;
+        font-size: 0.9rem;
+        line-height: 1.4;
+      }
+      .insight i {
+        width: 8px;
+        height: 8px;
+        background: var(--yellow);
+        border: 1px solid;
+        flex: none;
+      }
+      .insight:nth-of-type(2) i {
+        background: var(--blue);
+      }
+      .insight:nth-of-type(3) i {
+        background: var(--red);
+      }
+      .insight b {
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      .filters {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 9px;
+      }
+      .filters label {
+        font-size: 0.88rem;
+      }
+      .filters select,
+      input[type="text"] {
+        padding: 7px 10px;
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--ink);
+        border-radius: 4px;
+        max-width: 100%;
+      }
+      .workspacefooter {
+        grid-column: 1/-1;
+        border-top: 1px solid var(--line);
+        padding: 9px 16px;
+        font-size: 0.78rem;
+        color: var(--muted);
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .boxes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 17px;
+      }
+      .box {
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        padding: 15px;
+        min-width: 0;
+      }
+      .box p {
+        line-height: 1.6;
+      }
+      .box strong {
+        font-weight: 750;
+      }
+      .box .note {
+        margin: 5px 0 10px;
+      }
+      .range {
+        width: 100%;
+        accent-color: var(--blue);
+      }
+      .pricegrid {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 6px;
+        font-size: 0.93rem;
+        margin-bottom: 12px;
+      }
+      .pricegrid b {
+        text-align: right;
+      }
+      .summary {
+        background: #eaf0f9;
+        border-left: 3px solid var(--blue);
+        padding: 9px 12px;
+        line-height: 1.6;
+        font-size: 0.91rem;
+        margin: 10px 0;
+      }
+      .panel button.textlink,
+      .panel a.textlink {
+        color: #164da8;
+        text-underline-offset: 3px;
+        text-decoration: underline;
+        font-size: 0.9rem;
+        padding: 5px 0;
+        display: inline-block;
+      }
+      .panel input[type="text"] {
+        width: 100%;
+        margin: 6px 0;
+      }
+      .panel label {
+        font-weight: 600;
+      }
+      .feedback {
+        font-size: 0.88rem;
+        color: #245c40;
+        margin-top: 7px;
+        min-height: 1.3em;
+      }
+      .report-lines {
+        padding-left: 1.25em;
+        line-height: 1.75;
+      }
+      .bottom {
+        display: flex;
+        justify-content: space-between;
+        gap: 15px;
+        color: var(--muted);
+        padding: 0 0 23px;
+        font-size: 0.8rem;
+      }
+      .bottom a {
+        text-underline-offset: 3px;
+      }
+      @media (min-width: 1650px) {
+        .hero {
+          padding-block: 58px;
+        }
+        .heroart {
+          max-width: 635px;
+        }
+      }
+      @media (max-width: 980px) {
+        .navin {
+          gap: 18px;
+        }
+        .navlinks {
+          gap: 14px;
+          padding-left: 18px;
+        }
+        .feature {
+          padding: 12px;
+          gap: 9px;
+          grid-template-columns: 40px 1fr;
+        }
+        .open-icon {
+          display: none;
+        }
+        .feature .tile {
+          width: 38px;
+          height: 40px;
+        }
+        .workspace {
+          grid-template-columns: 138px minmax(0, 1fr);
+        }
+        .panel {
+          padding: 18px;
+        }
+        .analysis {
+          gap: 14px;
+          grid-template-columns: minmax(0, 1.55fr) minmax(160px, 1fr);
+        }
+        .aside {
+          padding-left: 13px;
+        }
+        .hero {
+          gap: 2%;
+        }
+        .heroart {
+          aspect-ratio: 1.55;
+        }
+      }
+      @media (max-width: 720px) {
+        .wrap {
+          width: 92%;
+        }
+        .navin {
+          min-height: 60px;
+        }
+        .brand {
+          font-size: 25px;
+        }
+        .logo {
+          transform: scale(0.84);
+          transform-origin: left center;
+          width: 42px;
+        }
+        .navlinks {
+          display: none;
+        }
+        .navend {
+          gap: 8px;
+        }
+        .hero {
+          grid-template-columns: 1fr;
+          padding: 30px 1% 22px;
+          gap: 16px;
+        }
+        .hero h1 {
+          font-size: clamp(3rem, 10vw, 4rem);
+        }
+        .heroart {
+          width: min(88%, 430px);
+          justify-self: center;
+          aspect-ratio: 1.85;
+        }
+        .features {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 8px;
+          margin-bottom: 22px;
+        }
+        .feature {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          padding: 11px 9px;
+          gap: 8px;
+        }
+        .feature b {
+          font-size: 0.94rem;
+        }
+        .feature small {
+          display: none;
+        }
+        .feature .tile {
+          height: 30px;
+          width: 30px;
+          font-size: 1.2rem;
+        }
+        .tile.market i {
+          transform: scale(0.7);
+        }
+        .tile.price i {
+          transform: scale(0.7) rotate(45deg);
+        }
+        .workspace {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .rail {
+          display: flex;
+          gap: 4px;
+          border-right: 0;
+          border-bottom: 1px solid var(--ink);
+          padding: 8px;
+        }
+        .rail h2,
+        .rail em {
+          display: none;
+        }
+        .rail button {
+          justify-content: center;
+          text-align: center;
+          padding: 8px 3px;
+          font-size: 0.85rem;
+        }
+        .analysis,
+        .boxes {
+          grid-template-columns: 1fr;
+        }
+        .aside {
+          border-left: 0;
+          border-top: 1px solid var(--line);
+          padding: 13px 0 0;
+        }
+        .chart {
+          height: 160px;
+        }
+        .panel {
+          padding: 16px;
+        }
+        .sheet {
+          box-shadow: 4px 4px;
+        }
+        .workspacefooter span:last-child {
+          display: none;
+        }
+        .sample {
+          font-size: 0.75rem;
+        }
+        .bottom {
+          font-size: 0.76rem;
+        }
+      }
+      @media (max-width: 450px) {
+        .navend .sample, .widebreak, .feature .wideword { display: none; }
+        .navend button { white-space: nowrap; }
+      }
+      @media (max-width: 370px) {
+        .navend .sample {
+          display: none;
+        }
+        .btn {
+          padding: 10px 13px;
+        }
+        .paneltop {
+          gap: 8px;
+        }
+        .rail {
+          gap: 0;
+        }
+        .rail button {
+          font-size: 0.78rem;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *:before,
+        *:after {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body id="top">
+    <header class="nav">
+      <div class="wrap navin">
+        <a class="brand" href="#top" aria-label="OUTSEA 首页"
+          ><i class="logo" aria-hidden="true"></i>OUTSEA</a
+        >
+        <nav class="navlinks" aria-label="主导航">
+          <button data-view="market">市场洞察</button><button data-view="price">价格分析</button
+          ><button data-view="signal">知乎信号</button>
+        </nav>
+        <div class="navend">
+          <span class="sample">交互演示</span
+          ><button class="btn small yellow" data-view="market">打开工作台</button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="hero" aria-labelledby="headline">
+        <div>
+          <p class="eyebrow">
+            <span>GLOBAL MARKET INTELLIGENCE</span><i class="bars" aria-hidden="true"></i>
+          </p>
+          <h1 id="headline">让出海决策<br /><mark>更有依据</mark></h1>
+          <p class="intro">
+            把市场需求、供应商报价与知乎选型依据放在一起，<br
+              class="widebreak"
+            />看清每一笔采购的价格和交期。
+          </p>
+          <div class="actions">
+            <button class="btn blue" data-view="market">体验决策工作台</button
+            ><button class="btn" data-view="price">
+              <i class="play" aria-hidden="true"></i>试算采购方案
+            </button>
+          </div>
+        </div>
+        <div class="heroart" aria-hidden="true">
+          <i class="half"></i><i class="square"></i><i class="artlines"></i><i class="trig"></i>
+          <div class="sheet">
+            <div class="sheethead"><i></i><i></i><i></i><b>OUTSEA / INDEX</b></div>
+            <div class="mini">
+              <div class="miniplot">
+                <canvas id="poster"></canvas>
+                <div class="baseline"></div>
+              </div>
+              <div class="minibars">
+                <div class="barplot"><b></b><b></b><b></b></div>
+                <i></i><i></i>
+              </div>
+            </div>
+          </div>
+          <i class="disc"></i>
+        </div>
+      </section>
+      <div class="features" aria-label="选择工作台功能">
+        <button class="feature" data-view="price">
+          <span class="tile price" aria-hidden="true"><i></i></span
+          ><span><b><span class="wideword">产品</span>价格追踪</b><small>查看报价走势，试算拆单成本</small></span
+          ><i class="open-icon"></i>
+        </button>
+        <button class="feature" data-view="market">
+          <span class="tile market" aria-hidden="true"><i></i></span
+          ><span><b>市场趋势<span class="wideword">分析</span></b><small>按区域与周期观察需求变化</small></span
+          ><i class="open-icon"></i>
+        </button>
+        <button class="feature" data-view="signal">
+          <span class="tile signal" aria-hidden="true">✦</span
+          ><span><b>知乎选型<span class="wideword">参考</span></b><small>核对原文，留下你的采购理由</small></span
+          ><i class="open-icon"></i>
+        </button>
+      </div>
+      <section id="workbench" class="workspace" aria-label="交互决策工作台">
+        <nav class="rail" aria-label="工作台视图">
+          <h2>决策工作台</h2>
+          <button data-view="market" aria-pressed="true"><em>▥</em>市场概览</button
+          ><button data-view="price" aria-pressed="false"><em>◇</em>报价分析</button
+          ><button data-view="signal" aria-pressed="false"><em>✧</em>选型依据</button
+          ><button data-view="report" aria-pressed="false"><em>▤</em>决策摘要</button>
+        </nav>
+        <section class="panel" id="market" aria-labelledby="market-title">
+          <div class="paneltop">
+            <div>
+              <h2 id="market-title" tabindex="-1">全球市场趋势</h2>
+              <p>电子配件需求指数 · 各区域独立样本</p>
+            </div>
+            <div class="periods" id="periods" aria-label="观察周期"></div>
+          </div>
+          <div class="analysis">
+            <div>
+              <div class="axisrow">
+                <strong class="big" id="index-value">—</strong><span class="chip" id="growth">—</span
+                ><span class="note" id="change-label">较期初</span>
+              </div>
+              <canvas
+                class="chart"
+                id="market-chart"
+                tabindex="0"
+                aria-label="需求指数趋势图，左右方向键浏览数据点"
+              ></canvas>
+              <div class="filters">
+                <label for="region">市场</label
+                ><select id="region">
+                  <option value="global">全球综合</option>
+                  <option value="europe">欧洲</option>
+                  <option value="asia">东南亚</option>
+                  <option value="america">北美</option></select
+                ><span class="note" id="point" aria-live="polite"></span>
+              </div>
+            </div>
+            <aside class="aside">
+              <h3>本期市场观察</h3>
+              <div id="insights"></div>
+            </aside>
+          </div>
+        </section>
+        <section class="panel" id="price" hidden aria-labelledby="price-title">
+          <div class="paneltop">
+            <div>
+              <h2 id="price-title" tabindex="-1">供应商报价与拆单</h2>
+              <p>LGA1700 平台 · 100 件 CPU 采购</p>
+            </div>
+            <button class="textlink" data-view="signal">查看选型依据</button>
+          </div>
+          <div class="boxes">
+            <div class="box">
+              <h3>供应商报价走势</h3>
+              <label for="sku">选择报价</label>
+              <select id="sku">
+                <option value="c">c · i7-13700</option>
+                <option value="c2">c2 · i9-13900</option>
+              </select>
+              <canvas
+                class="chart"
+                id="price-chart"
+                tabindex="0"
+                aria-label="历史单价，左右方向键浏览报价记录"
+              ></canvas>
+              <p class="note" id="price-point" aria-live="polite"></p>
+            </div>
+            <div class="box">
+              <h3>分配采购量</h3>
+              <div class="pricegrid">
+                <span>c · i7-13700 / ¥320 / 12 天</span><b id="qty-c"></b
+                ><span>c2 · i9-13900 / ¥480 / 10 天</span><b id="qty-c2"></b>
+              </div>
+              <label for="qty">i7 采购件数</label
+              ><input id="qty" class="range" type="range" min="20" max="100" step="10" value="60" />
+              <p class="note">i9 库存 80 件；两家起订量均为 10 件。</p>
+              <p>采购总额 <strong id="price-total"></strong></p>
+              <p class="summary" id="tradeoff"></p>
+              <button class="btn small yellow" id="apply" type="button">采用全 i7 方案</button>
+            </div>
+          </div>
+        </section>
+        <section class="panel" id="signal" hidden aria-labelledby="signal-title">
+          <div class="paneltop">
+            <div>
+              <h2 id="signal-title" tabindex="-1">知乎选型参考</h2>
+              <p>i7-13700 与 i9-13900 · 不同型号替代</p>
+            </div>
+          </div>
+          <div class="boxes">
+            <article class="box">
+              <h3>平台搭配参考</h3>
+              <p>
+                <a
+                  href="https://zhuanlan.zhihu.com/p/2047230888426092246"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >618主板怎么选？华硕全平台导购，一篇帮你理清头绪 ↗</a
+                >
+              </p>
+              <p class="note">硬派偏执狂 · 知乎预选原文</p>
+              <p>
+                文章讨论 LGA1700 主板及带 K 后缀的处理器。采购这两款非 K 型号时，还需按具体软件核对性能。
+              </p>
+            </article>
+            <div class="box">
+              <h3>记录选型依据</h3>
+              <label for="purpose">采购用途</label
+              ><input type="text" id="purpose" maxlength="80" placeholder="例如：4K 视频剪辑" />
+              <a
+                class="textlink"
+                id="search"
+                target="_blank"
+                rel="noopener noreferrer"
+                href="https://www.zhihu.com/search?type=content&q=LGA1700"
+                >带上型号去知乎搜索 ↗</a
+              >
+              <label for="reason" style="display: block">选择理由</label
+              ><input
+                type="text"
+                id="reason"
+                maxlength="240"
+                placeholder="例如：接受多等两天，换取更低采购成本"
+              />
+              <button class="btn small" id="save">保存到决策摘要</button>
+              <p class="feedback" id="saved" role="status"></p>
+            </div>
+          </div>
+        </section>
+        <section class="panel" id="report" hidden aria-labelledby="report-title">
+          <div class="paneltop">
+            <div>
+              <h2 id="report-title" tabindex="-1">本次决策摘要</h2>
+              <p>汇总当前市场窗口、采购分配和已保存的选型理由</p>
+            </div>
+            <button class="btn small" id="export">下载摘要</button>
+          </div>
+          <ol class="report-lines" id="report-lines"></ol>
+          <button class="textlink" data-view="price">返回调整采购方案</button>
+        </section>
+        <div class="workspacefooter">
+          <span>数据口径 · 市场指数与历史曲线为演示样本，现价取自项目样例报价。</span
+          ><span class="panel-id">OUTSEA / DEMO</span>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap bottom"><span>OUTSEA · 出海采购决策</span><a href="#top">返回顶部</a></footer>
+    <script>
+      (function boot() {
+        "use strict";
+        const el = (id) => document.getElementById(id);
+        const regions = { global: "全球综合", europe: "欧洲", asia: "东南亚", america: "北美" };
+        const periods = [7, 30, 90, 365];
+        const day = 86400000,
+          end = Date.UTC(2026, 10, 30);
+        const digits = (n) => n.toFixed(1);
+        const currency = (n) => "¥" + n.toLocaleString("zh-CN");
+        const signed = (n) => (n >= 0 ? "+" : "") + digits(n) + "%";
+        const date = (t) => new Date(t).toISOString().slice(5, 10).replace("-", "/");
+        const marketData = {};
+        const anchors = [
+          100, 101.8, 102.3, 103.5, 101.9, 102.6, 105.1, 104.2, 103.8, 106.1, 107.3, 106.2, 106.8, 105.2,
+          107.1, 108.9, 109.3, 107.7, 108.9, 110.4, 112.6,
+        ];
+        for (const [r, key] of Object.keys(regions).entries()) {
+          marketData[key] = Array.from({ length: 365 }, (_, i) => {
+            const p = Math.max(0, (i - 335) / 29) * (anchors.length - 1);
+            const a = Math.floor(p),
+              frac = p - a;
+            const recent = anchors[a] * (1 - frac) + anchors[Math.min(a + 1, anchors.length - 1)] * frac;
+            const global =
+              i >= 335
+                ? recent
+                : 100 +
+                  (i - 335) * 0.07 +
+                  Math.sin((335 - i) / 10) * 2.5 +
+                  Math.sin((335 - i) / 2) * 0.7;
+            const offset =
+              [0, 3, -4, 6][r] +
+              [0, 0.6, 2.2, -0.45][r] * (Math.sin(i / 13) + Math.max(0, (i - 335) / 12));
+            return { t: end - (364 - i) * day, v: Number(digits(global + offset)) };
+          });
+        }
+        const priceData = {};
+        for (const [key, values] of Object.entries({
+          c: [350, 347, 350, 338, 335, 332, 335, 328, 325, 328, 320, 320],
+          c2: [520, 515, 520, 510, 498, 500, 493, 488, 490, 483, 480, 480],
+        })) {
+          priceData[key] = values.map((v, i) => ({ v, t: end - (values.length - 1 - i) * 3 * day }));
+        }
+        let view = "market",
+          period = 30,
+          region = "global",
+          lastSplit = 60,
+          saved = null;
+        const key = "outsea.demo.decision.v1";
+        try {
+          const item = JSON.parse(localStorage.getItem(key));
+          if (item && typeof item.reason === "string" && typeof item.purpose === "string") saved = item;
+        } catch {}
+        if (saved) {
+          el("purpose").value = saved.purpose;
+          el("reason").value = saved.reason;
+        }
+        const points = { market: -1, price: -1 };
+        function data(kind) {
+          return kind === "market" ? marketData[region].slice(-period) : priceData[el("sku").value];
+        }
+        function surface(canvas) {
+          const w = canvas.clientWidth,
+            h = canvas.clientHeight;
+          if (!w || !h) return null;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return null;
+          const scale = Math.min(window.devicePixelRatio || 1, 3);
+          canvas.width = Math.round(w * scale);
+          canvas.height = Math.round(h * scale);
+          ctx.scale(scale, scale);
+          return { ctx, w, h };
+        }
+        function path(ctx, xy) {
+          ctx.beginPath();
+          xy.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        }
+        function dot(ctx, x, y, r, fill, stroke) {
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, 2 * Math.PI);
+          ctx.fillStyle = fill;
+          ctx.fill();
+          ctx.strokeStyle = stroke;
+          ctx.stroke();
+        }
+        function poster() {
+          const s = surface(el("poster"));
+          if (!s) return;
+          const { ctx, w, h } = s;
+          const floor = h - 3;
+          const xy = [0.8, 0.54, 0.63, 0.33, 0.42, 0.13].map((v, i) => [
+            8 + ((w - 16) * i) / 5,
+            3 + (h - 12) * v,
+          ]);
+          path(ctx, xy);
+          ctx.lineTo(w - 8, floor);
+          ctx.lineTo(8, floor);
+          ctx.closePath();
+          ctx.fillStyle = "#f5e6c5";
+          ctx.fill();
+          path(ctx, [
+            [2, 4],
+            [2, floor],
+            [w - 2, floor],
+          ]);
+          ctx.strokeStyle = "#171717";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          path(ctx, xy);
+          ctx.stroke();
+          xy.forEach(([x, y]) => dot(ctx, x, y, Math.max(2.4, w * 0.017), "#fffdf4", "#171717"));
+        }
+        function chart(kind) {
+          const series = data(kind),
+            idx = points[kind] < 0 ? series.length - 1 : points[kind];
+          const active = series[idx];
+          el(kind === "price" ? "price-point" : "point").textContent =
+            date(active.t) +
+            " · " +
+            (kind === "price" ? "单价 " + currency(active.v) : "需求指数 " + digits(active.v));
+          const s = surface(el(kind + "-chart"));
+          if (!s) return;
+          const { ctx, w, h } = s,
+            left = 36,
+            right = w - 10,
+            top = 12,
+            bottom = h - 23;
+          const values = series.map((p) => p.v),
+            lowest = Math.min(...values),
+            highest = Math.max(...values);
+          const step = Math.max(1, Math.ceil((highest - lowest) / 3)),
+            low = Math.floor(lowest / step) * step,
+            high = Math.max(low + step, Math.ceil(highest / step) * step);
+          const xy = series.map((p, i) => [
+            left + ((right - left) * i) / (series.length - 1),
+            bottom - ((bottom - top) * (p.v - low)) / (high - low),
+          ]);
+          ctx.font = "11px Consolas, monospace";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#56584f";
+          for (let v = low; v <= high; v += step) {
+            const y = bottom - ((bottom - top) * (v - low)) / (high - low);
+            path(ctx, [
+              [left, y],
+              [right, y],
+            ]);
+            ctx.strokeStyle = "#d8d7ca";
+            ctx.stroke();
+            ctx.fillText(String(v), 1, y);
+          }
+          const ticks = w > 420 ? 5 : 3;
+          for (let i = 0; i < ticks; i++) {
+            const j = Math.round((i * (series.length - 1)) / (ticks - 1));
+            ctx.textAlign = i === 0 ? "left" : i === ticks - 1 ? "right" : "center";
+            ctx.fillText(date(series[j].t), xy[j][0], h - 8);
+          }
+          const tint = ctx.createLinearGradient(0, top, 0, bottom);
+          tint.addColorStop(0, "rgba(25,89,219,.23)");
+          tint.addColorStop(1, "rgba(25,89,219,.025)");
+          path(ctx, xy);
+          ctx.lineTo(right, bottom);
+          ctx.lineTo(left, bottom);
+          ctx.closePath();
+          ctx.fillStyle = tint;
+          ctx.fill();
+          path(ctx, xy);
+          ctx.strokeStyle = "#1959db";
+          ctx.lineWidth = 2.5;
+          ctx.lineJoin = "round";
+          ctx.stroke();
+          if (series.length <= 35) {
+            ctx.lineWidth = 1;
+            xy.forEach(([x, y]) => dot(ctx, x, y, 1.9, "#1959db", "#1959db"));
+          }
+          const [x, y] = xy[idx];
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          path(ctx, [
+            [x, y + 6],
+            [x, bottom],
+          ]);
+          ctx.strokeStyle = "#667ba4";
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineWidth = 2.5;
+          dot(ctx, x, y, 4.5, "#fffdf4", "#1959db");
+        }
+        function change(series) {
+          return (series.at(-1).v / series[0].v - 1) * 100;
+        }
+        function market() {
+          const series = data("market"),
+            values = series.map((p) => p.v);
+          el("index-value").textContent = digits(values.at(-1));
+          el("growth").textContent = signed(change(series));
+          el("market-title").textContent = (region === "global" ? "全球" : regions[region]) + "市场趋势";
+          for (const button of el("periods").children)
+            button.setAttribute("aria-pressed", String(Number(button.value) === period));
+          const leader = Object.keys(regions)
+            .filter((k) => k !== "global")
+            .sort(
+              (a, b) => change(marketData[b].slice(-period)) - change(marketData[a].slice(-period)),
+            )[0];
+          const insights = [
+            ["期内最高指数", digits(Math.max(...values))],
+            ["期内最低指数", digits(Math.min(...values))],
+            ["涨幅领先地区", regions[leader] + " " + signed(change(marketData[leader].slice(-period)))],
+          ];
+          el("insights").replaceChildren(
+            ...insights.map(([label, value]) => {
+              const row = document.createElement("div");
+              row.className = "insight";
+              row.append(document.createElement("i"), label);
+              const b = document.createElement("b");
+              b.textContent = value;
+              row.append(b);
+              return row;
+            }),
+          );
+          chart("market");
+        }
+        function allocation() {
+          const n = Number(el("qty").value);
+          return { n, m: 100 - n, total: n * 320 + (100 - n) * 480 };
+        }
+        function price() {
+          const { n, m, total } = allocation();
+          el("qty-c").textContent = n + " 件";
+          el("qty-c2").textContent = m + " 件";
+          el("price-total").textContent = currency(total);
+          el("tradeoff").textContent = m
+            ? `分批到货：${m} 件 i9 预计第 10 天到，${n} 件 i7 第 12 天到。全选 i7 可省 ${currency(total - 32000)}。`
+            : "100 件 i7 预计第 12 天到，总额 " + currency(total) + "。请确认型号能满足用途。";
+          el("apply").textContent = m ? "采用全 i7 方案" : "恢复拆单方案";
+          el("qty").setAttribute("aria-valuetext", n + " 件 i7，" + m + " 件 i9");
+        }
+        function reportLines() {
+          const { n, m, total } = allocation(),
+            series = data("market");
+          return [
+            `${regions[region]}市场 · ${date(series[0].t)} 至 ${date(end)}，需求指数 ${digits(series.at(-1).v)}，较期初 ${signed(change(series))}。`,
+            `采购 100 件 · i7-13700 × ${n}，i9-13900 × ${m}，合计 ${currency(total)}。`,
+            `预计到货 · ${m ? `${m} 件第 10 天、` : ""}${n} 件第 12 天。`,
+            saved ? "采购用途 · " + (saved.purpose || "未填写") : "采购用途 · 未填写",
+            saved ? "选型理由 · " + saved.reason : "选型理由 · 尚未记录，可前往「选型依据」补充。",
+          ];
+        }
+        function report() {
+          el("report-lines").replaceChildren(
+            ...reportLines().map((line) => {
+              const li = document.createElement("li");
+              li.textContent = line;
+              return li;
+            }),
+          );
+        }
+        function setView(next) {
+          view = next;
+          for (const id of ["market", "price", "signal", "report"]) el(id).hidden = id !== next;
+          for (const b of document.querySelectorAll(".rail button"))
+            b.setAttribute("aria-pressed", String(b.dataset.view === next));
+          if (next === "market") market();
+          if (next === "price") {
+            price();
+            chart("price");
+          }
+          if (next === "report") report();
+          el(next + "-title").focus({ preventScroll: true });
+          el("workbench").scrollIntoView({ block: "start" });
+        }
+        for (const b of document.querySelectorAll("[data-view]"))
+          b.addEventListener("click", () => setView(b.dataset.view));
+        for (const n of periods) {
+          const b = document.createElement("button");
+          b.value = String(n);
+          b.textContent = n === 365 ? "1Y" : n + "D";
+          b.setAttribute("aria-label", n + " 天");
+          b.onclick = () => {
+            period = n;
+            points.market = -1;
+            market();
+          };
+          el("periods").append(b);
+        }
+        el("region").onchange = () => {
+          region = el("region").value;
+          points.market = -1;
+          market();
+        };
+        el("sku").onchange = () => {
+          points.price = -1;
+          chart("price");
+        };
+        el("qty").oninput = price;
+        el("apply").onclick = () => {
+          const { n } = allocation();
+          if (n !== 100) {
+            lastSplit = n;
+            el("qty").value = "100";
+          } else el("qty").value = String(lastSplit);
+          price();
+        };
+        for (const kind of ["market", "price"]) {
+          const c = el(kind + "-chart");
+          c.addEventListener("pointermove", (e) => {
+            const count = data(kind).length;
+            const x = e.clientX - c.getBoundingClientRect().left;
+            const i = Math.max(
+              0,
+              Math.min(
+                count - 1,
+                Math.round(((x - 36) * (count - 1)) / Math.max(1, c.clientWidth - 46)),
+              ),
+            );
+            if (points[kind] !== i) {
+              points[kind] = i;
+              chart(kind);
+            }
+          });
+          c.addEventListener("keydown", (e) => {
+            const count = data(kind).length;
+            const current = points[kind] < 0 ? count - 1 : points[kind];
+            const to = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: count - 1 };
+            if (Object.hasOwn(to, e.key)) {
+              e.preventDefault();
+              points[kind] = Math.max(0, Math.min(count - 1, to[e.key]));
+              chart(kind);
+            }
+          });
+        }
+        function search() {
+          el("search").href =
+            "https://www.zhihu.com/search?type=content&q=" +
+            encodeURIComponent("i7-13700 i9-13900 LGA1700 " + el("purpose").value.trim());
+        }
+        el("purpose").oninput = search;
+        el("save").onclick = () => {
+          const reason = el("reason").value.trim();
+          if (!reason) {
+            el("saved").textContent = "请先写下选择理由。";
+            el("reason").focus();
+            return;
+          }
+          saved = { purpose: el("purpose").value.trim(), reason };
+          let status = "已保存在此浏览器。";
+          try {
+            localStorage.setItem(key, JSON.stringify(saved));
+          } catch {
+            status = "已加入本次摘要。";
+          }
+          el("saved").textContent = status;
+          setView("report");
+        };
+        el("export").onclick = () => {
+          const source = "数据口径：市场指数与历史曲线为演示样本，现价取自项目样例报价。";
+          const url = URL.createObjectURL(
+            new Blob(["\uFEFFOUTSEA · 采购决策摘要\n\n", reportLines().join("\n"), "\n\n", source], {
+              type: "text/plain;charset=utf-8",
+            }),
+          );
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "OUTSEA-采购决策摘要.txt";
+          document.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+        };
+        function redraw() {
+          poster();
+          if (view === "price" || view === "market") chart(view);
+        }
+        if ("ResizeObserver" in window) {
+          const observer = new ResizeObserver(redraw);
+          for (const id of ["poster", "market-chart", "price-chart"]) observer.observe(el(id));
+        } else window.addEventListener("resize", redraw);
+        search();
+        price();
+        market();
+        poster();
+      })();
+    </script>
+  </body>
+</html>

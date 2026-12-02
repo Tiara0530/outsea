@@ -686,6 +686,17 @@ button {
   margin: 16px 0 8px;
 }
 
+.demo-preview-entry {
+  margin: 0 0 24px;
+  text-align: center;
+}
+
+.demo-preview-entry a {
+  color: #1959db;
+  font-weight: 650;
+  text-underline-offset: 4px;
+}
+
 .login-hero p {
   margin: 4px 0;
   color: #4b5563;
