@@ -1,0 +1,340 @@
+{
+  "version": "public-2026-12-03",
+  "capabilities": [
+    {
+      "id": "public-advantech",
+      "name": "研华 Advantech",
+      "industry": "电脑与电子",
+      "products": [
+        "工业电脑",
+        "工控整机"
+      ],
+      "processes": [
+        "协同设计",
+        "工业计算系统定制",
+        "弹性制造"
+      ],
+      "role": "oem",
+      "unit": "台",
+      "source": "研华设计与制造服务",
+      "sourceUrl": "https://www2.advantech.com/DMS/About-DMS.aspx",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-asus-iot",
+      "name": "ASUS IoT",
+      "industry": "电脑与电子",
+      "products": [
+        "工业电脑",
+        "工控整机"
+      ],
+      "processes": [
+        "按单配置",
+        "处理器内存存储定制",
+        "工业计算系统集成"
+      ],
+      "role": "oem",
+      "unit": "台",
+      "source": "ASUS IoT 按单配置服务",
+      "sourceUrl": "https://iot.asus.com/solutions/asus-iot-configure-to-order-service-ctos/",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-shenzhou",
+      "name": "申洲国际",
+      "industry": "纺织服装",
+      "products": [
+        "针织服装",
+        "运动服",
+        "休闲服"
+      ],
+      "processes": [
+        "针织成衣代工",
+        "ODM",
+        "面料至成衣一体化"
+      ],
+      "role": "oem",
+      "unit": "件",
+      "source": "申洲国际公司介绍",
+      "sourceUrl": "https://www.shenzhouintl.com/",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-crystal",
+      "name": "晶苑国际 Crystal International",
+      "industry": "纺织服装",
+      "products": [
+        "针织服装",
+        "运动服",
+        "休闲服",
+        "牛仔服"
+      ],
+      "processes": [
+        "针织成衣制造",
+        "牛仔成衣制造"
+      ],
+      "role": "oem",
+      "unit": "件",
+      "source": "晶苑国际业务介绍",
+      "sourceUrl": "https://careers.crystalgroup.com/content/Our-Business/?locale=en_GB",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-protolabs",
+      "name": "Protolabs",
+      "industry": "工业加工",
+      "products": [
+        "铝件",
+        "铝制外壳",
+        "机加工零件"
+      ],
+      "processes": [
+        "CNC 加工",
+        "铝件阳极氧化",
+        "铬酸盐转化处理"
+      ],
+      "role": "manufacturer",
+      "unit": "件",
+      "source": "Protolabs CNC 后处理说明",
+      "sourceUrl": "https://www.protolabs.com/services/cnc-machining/post-processing/coating/",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-xometry",
+      "name": "Xometry",
+      "industry": "工业加工",
+      "products": [
+        "铝件",
+        "铝制外壳",
+        "机加工零件"
+      ],
+      "processes": [
+        "CNC 加工",
+        "铣削和车削",
+        "阳极氧化"
+      ],
+      "role": "manufacturing_service",
+      "unit": "件",
+      "source": "Xometry CNC 加工服务，采用制造网络",
+      "sourceUrl": "https://www.xometry.com/manufacturing/capabilities/cnc-machining-service/",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-pakfactory",
+      "name": "PakFactory",
+      "industry": "包装",
+      "products": [
+        "礼盒",
+        "抽屉盒",
+        "包装内托"
+      ],
+      "processes": [
+        "硬盒定制",
+        "内托配套",
+        "印刷与表面装饰"
+      ],
+      "role": "manufacturing_service",
+      "unit": "套",
+      "source": "PakFactory 带内托抽屉盒产品页",
+      "sourceUrl": "https://pakfactory.com/drawer-box-with-insert.html",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-packhelp",
+      "name": "Packhelp",
+      "industry": "包装",
+      "products": [
+        "礼盒",
+        "磁吸硬盒",
+        "纸盒"
+      ],
+      "processes": [
+        "尺寸定制",
+        "品牌印刷",
+        "纸盒供货"
+      ],
+      "role": "manufacturing_service",
+      "unit": "套",
+      "source": "Packhelp B2B 产品盒目录",
+      "sourceUrl": "https://packhelp.com/packaging/boxes/product-boxes/",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-coorstek",
+      "name": "CoorsTek",
+      "industry": "工业陶瓷",
+      "products": [
+        "工业陶瓷",
+        "陶瓷零件",
+        "氧化铝陶瓷"
+      ],
+      "processes": [
+        "陶瓷成型",
+        "烧结",
+        "精加工"
+      ],
+      "role": "manufacturer",
+      "unit": "件",
+      "source": "CoorsTek 技术陶瓷材料与工艺说明",
+      "sourceUrl": "https://www.coorstek.com/en/materials/",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-kyocera",
+      "name": "京瓷 KYOCERA",
+      "industry": "工业陶瓷",
+      "products": [
+        "工业陶瓷",
+        "氧化铝陶瓷",
+        "绝缘件"
+      ],
+      "processes": [
+        "压制成型",
+        "挤出成型"
+      ],
+      "role": "manufacturer",
+      "unit": "件",
+      "source": "京瓷精密陶瓷压制与挤出产品页",
+      "sourceUrl": "https://global.kyocera.com/prdct/fc/industries/products/071.html",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-mouser",
+      "name": "Mouser Electronics",
+      "industry": "电脑与电子",
+      "products": [
+        "CPU",
+        "桌面处理器",
+        "Intel Core i7"
+      ],
+      "processes": [
+        "电子元件分销",
+        "按完整型号询价"
+      ],
+      "role": "distributor",
+      "unit": "件",
+      "source": "Mouser Intel Core i7 桌面处理器目录",
+      "sourceUrl": "https://www.mouser.com/en/c/semiconductors/embedded-processors-controllers/cpu-central-processing-units/?family=Intel+Core+i7&product=Desktop+Processors",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-digikey",
+      "name": "DigiKey",
+      "industry": "电脑与电子",
+      "products": [
+        "CPU",
+        "微处理器",
+        "电子元器件"
+      ],
+      "processes": [
+        "电子元件分销",
+        "按完整型号询价"
+      ],
+      "role": "distributor",
+      "unit": "件",
+      "source": "DigiKey 微处理器目录",
+      "sourceUrl": "https://www.digikey.com/en/products/filter/embedded/microprocessors/694",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-aaeon",
+      "name": "AAEON",
+      "industry": "电脑与电子",
+      "products": [
+        "工业电脑",
+        "嵌入式计算平台",
+        "工控整机"
+      ],
+      "processes": [
+        "联合设计",
+        "代工制造",
+        "平台定制"
+      ],
+      "role": "oem",
+      "unit": "台",
+      "source": "AAEON 工业平台与定制服务",
+      "sourceUrl": "https://solutions.aaeon.com/about/",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-esquel",
+      "name": "溢达 Esquel",
+      "industry": "纺织服装",
+      "products": [
+        "针织服装",
+        "梭织衬衫",
+        "休闲衬衫"
+      ],
+      "processes": [
+        "纺织",
+        "染整",
+        "成衣缝制"
+      ],
+      "role": "oem",
+      "unit": "件",
+      "source": "溢达纺织与成衣流程",
+      "sourceUrl": "https://www.esquel.com/from-seed-to-shirt",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-jlccnc",
+      "name": "JLCCNC",
+      "industry": "工业加工",
+      "products": [
+        "铝件",
+        "铝制外壳",
+        "机加工零件"
+      ],
+      "processes": [
+        "CNC 加工",
+        "铣削和车削",
+        "喷砂"
+      ],
+      "role": "manufacturer",
+      "unit": "件",
+      "source": "JLCCNC 机械加工能力介绍",
+      "sourceUrl": "https://jlccnc.com/news/jlcpcb-launches-cnc-machining-service",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-eurocircuits",
+      "name": "Eurocircuits",
+      "industry": "电脑与电子",
+      "products": [
+        "PCB",
+        "PCBA",
+        "印刷电路板"
+      ],
+      "processes": [
+        "SMT 贴片",
+        "通孔装配",
+        "原型试制"
+      ],
+      "role": "manufacturer",
+      "unit": "件",
+      "source": "Eurocircuits 电路板装配能力页",
+      "sourceUrl": "https://www.eurocircuits.com/services/pcb-assembly-capabilities/",
+      "sourceDate": "2026-12-03"
+    },
+    {
+      "id": "public-pcbway",
+      "name": "PCBWay",
+      "industry": "电脑与电子",
+      "products": [
+        "PCB",
+        "PCBA",
+        "印刷电路板"
+      ],
+      "processes": [
+        "电路板打样",
+        "电路板装配",
+        "整盒装配"
+      ],
+      "role": "manufacturer",
+      "unit": "件",
+      "source": "PCBWay 电路板打样与装配服务",
+      "sourceUrl": "https://www.pcbway.com/Home/",
+      "sourceDate": "2026-12-03"
+    }
+  ]
+}

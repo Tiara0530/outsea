@@ -1,0 +1,265 @@
+"""Factory discovery, editable production briefs and account-scoped inquiries."""
+from __future__ import annotations
+
+import json
+from datetime import date
+from http.client import HTTPException, HTTPSConnection
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..config import Settings
+from ..deps import get_current_user, get_db, get_settings, require_buyer, require_supplier
+from ..envelope import APIError, ok
+from ..factory_catalog import Role, directory
+from ..models import FactoryInquiry, FactoryProject, User, utcnow
+
+router = APIRouter(tags=["sourcing"])
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
+LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2400)]
+Quantity = Annotated[int, Field(ge=1, le=10_000_000)]
+Price = Annotated[float, Field(ge=0, le=1_000_000_000, allow_inf_nan=False)]
+
+
+class Brief(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    product: ShortText = ""
+    market: ShortText = ""
+    role: Role | None = None
+    batchQty: Quantity | None = None
+    unit: ShortText = ""
+    sampleQty: Quantity | None = None
+    sampleDate: date | None = None
+    batchDate: date | None = None
+    requirements: LongText = ""
+
+
+class ParseInput(BaseModel):
+    text: Annotated[LongText, StringConstraints(min_length=1)]
+
+
+class AnalysisInput(BaseModel):
+    brief: Brief
+    industry: ShortText = ""
+    demo: bool = False
+    useAI: bool = False
+
+
+class InquiryInput(BaseModel):
+    projectKey: UUID
+    capabilityIds: list[str] = Field(min_length=1, max_length=12)
+    brief: Brief
+
+
+class Quote(BaseModel):
+    revision: int = Field(ge=0)
+    currency: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Z]{3}$")]
+    unitPrice: Price | None = None
+    sampleFee: Price | None = None
+    toolingFee: Price | None = None
+    leadDays: Quantity | None = None
+    terms: Annotated[LongText, StringConstraints(min_length=1)]
+
+
+@router.get("/factories")
+def list_factories(db: Session = Depends(get_db), user: User = Depends(get_current_user),
+                   settings: Settings = Depends(get_settings)):
+    require_buyer(user)
+    return ok({"capabilities": [item for item, _ in directory(db, settings)]})
+
+
+def deepseek_json(text: str, instructions: str, settings: Settings) -> dict:
+    connection = HTTPSConnection("api.deepseek.com", timeout=12)
+    assert settings.deepseek_api_key
+    try:
+        connection.request("POST", "/chat/completions", body=json.dumps({
+            "model": settings.deepseek_model,
+            "messages": [
+                {"role": "system", "content": instructions},
+                {"role": "user", "content": text},
+            ],
+            "thinking": {"type": "disabled"},
+            "response_format": {"type": "json_object"},
+            "max_tokens": 1200,
+        }).encode("utf-8"), headers={
+            "Authorization": "Bearer " + settings.deepseek_api_key.get_secret_value(),
+            "Content-Type": "application/json",
+        })
+        response = connection.getresponse()
+        if response.status != 200:
+            raise ValueError("DeepSeek request failed")
+        output = json.loads(response.read(96_000))["choices"][0]["message"]["content"]
+        result = json.loads(output)
+        if not isinstance(result, dict):
+            raise ValueError("Expected a JSON object")
+        return result
+    finally:
+        connection.close()
+
+
+def extract_brief(text: str, settings: Settings) -> Brief:
+    output = deepseek_json(text, "Extract only explicit production requirements. Return a JSON object "
+        "with optional keys product, market, role (oem for whole products, manufacturer for direct "
+        "made-to-order parts, manufacturing_service for manufacturing networks or distributors of "
+        "custom manufacturing services, distributor for stock), batchQty, unit, sampleQty, "
+        "sampleDate, batchDate and requirements. Use ISO dates only when explicit, omit unknown "
+        "fields, and do not invent quantities, prices or suppliers.", settings)
+    return Brief.model_validate(output)
+
+
+@router.post("/sourcing-assistant")
+def suggest_brief(payload: ParseInput, user: User = Depends(get_current_user),
+                  settings: Settings = Depends(get_settings)):
+    require_buyer(user)
+    if not settings.deepseek_api_key:
+        return ok({"status": "unconfigured", "brief": None})
+    try:
+        return ok({"status": "deepseek", "brief": extract_brief(payload.text, settings).model_dump(mode="json")})
+    except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError):
+        return ok({"status": "unavailable", "brief": None})
+
+
+def shortlist(brief: Brief, candidates: list[dict], industry: str) -> list[dict]:
+    product = brief.product.casefold().replace(" ", "")
+    requirements = brief.requirements.casefold().replace(" ", "")
+    results = []
+    for item in candidates:
+        if item["role"] != brief.role or (industry and item["industry"] != industry):
+            continue
+        matching_products = [label for label in item["products"]
+                             if label.casefold().replace(" ", "") in product
+                             or product in label.casefold().replace(" ", "")]
+        if not matching_products:
+            continue
+        processes = [label for label in item["processes"] if label.casefold().replace(" ", "") in requirements]
+        gaps = ["请核对规格、报价范围及交货条件"]
+        if not brief.unit or item["unit"] != brief.unit:
+            gaps.append("数量单位待核对")
+        elif item["moq"] is None:
+            gaps.append("起订量待询")
+        elif brief.batchQty and brief.batchQty < item["moq"]:
+            gaps.append(f"首批低于目录起订量 {item['moq']} {item['unit']}，需协商")
+        if brief.sampleQty:
+            gaps.append("样品费用及交样日期待询")
+        if not item["capacity"]:
+            gaps.append("实际排产及可供量待询")
+        results.append({"id": item["id"], "name": item["name"], "matchedProducts": matching_products,
+                        "matchedProcesses": processes, "gaps": gaps})
+    return sorted(results, key=lambda row: -len(row["matchedProcesses"]))[:12]
+
+
+@router.post("/sourcing-assistant/analyze")
+def analyze(payload: AnalysisInput, db: Session = Depends(get_db), user: User = Depends(get_current_user),
+            settings: Settings = Depends(get_settings)):
+    require_buyer(user)
+    if not payload.brief.product or not payload.brief.role:
+        raise APIError(40001, "先填写产品和合作方式")
+    records = [item for item, _ in directory(db, settings) if item["demo"] == payload.demo]
+    results = shortlist(payload.brief, records, payload.industry)
+    if not (payload.useAI and settings.deepseek_api_key and results):
+        return ok({"mode": "rules", "candidates": results})
+    by_id = {row["id"]: row for row in results}
+    try:
+        output = deepseek_json(json.dumps({"brief": payload.brief.model_dump(mode="json"),
+            "candidates": [item for item in records if item["id"] in by_id]}, ensure_ascii=False),
+            "Rank these candidate IDs by requirements and visible capability evidence. "
+            "Return a JSON object with order as the list of all candidate IDs, each exactly once. "
+            "Never infer price, availability, certification, or a production commitment.", settings)
+        ids = output["order"]
+        if not isinstance(ids, list) or len(ids) != len(by_id) or set(ids) != set(by_id):
+            raise ValueError("Unrecognized candidate order")
+        return ok({"mode": "deepseek", "candidates": [by_id[id_] for id_ in ids]})
+    except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError):
+        return ok({"mode": "rules", "candidates": results})
+
+
+def inquiry_out(row: FactoryInquiry) -> dict:
+    return {"id": row.id, "projectKey": row.project_key, "factory": row.capability,
+            "brief": row.brief, "quotes": row.quotes, "revision": row.revision,
+            "createdAt": row.created_at.isoformat() + "Z",
+            "status": "replied" if row.revision else "sent"}
+
+
+@router.get("/factory-inquiries")
+def list_inquiries(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    owner = FactoryInquiry.buyer_id if user.role == "buyer" else FactoryInquiry.supplier_id
+    rows = db.scalars(select(FactoryInquiry).where(owner == user.id).order_by(FactoryInquiry.created_at.desc()))
+    return ok([inquiry_out(row) for row in rows])
+
+
+def project_inquiries(db: Session, buyer_id: str, project_key: str) -> dict[str, FactoryInquiry]:
+    rows = db.scalars(select(FactoryInquiry).where(
+        FactoryInquiry.buyer_id == buyer_id, FactoryInquiry.project_key == project_key,
+    ))
+    return {row.capability_id: row for row in rows}
+
+
+@router.post("/factory-inquiries")
+def send_inquiries(payload: InquiryInput, db: Session = Depends(get_db),
+                   user: User = Depends(get_current_user), settings: Settings = Depends(get_settings)):
+    require_buyer(user)
+    brief = payload.brief
+    if not (brief.product and brief.role and brief.batchQty and brief.unit):
+        raise APIError(40001, "请填写产品、合作方式、首批数量及单位")
+    capability_ids = list(dict.fromkeys(payload.capabilityIds))
+    project_key = str(payload.projectKey)
+    brief_data = brief.model_dump(mode="json")
+    project = db.get(FactoryProject, (user.id, project_key))
+    if project and project.brief != brief_data:
+        raise APIError(40901, "该项目已发送，请另存生产需求后重新询价")
+    existing = project_inquiries(db, user.id, project_key)
+    if all(id_ in existing for id_ in capability_ids):
+        return ok([inquiry_out(existing[id_]) for id_ in capability_ids])
+
+    available = {item["id"]: (item, supplier) for item, supplier in directory(db, settings)}
+    if project is None:
+        db.add(FactoryProject(buyer_id=user.id, project_key=project_key, brief=brief_data))
+    created = {}
+    for id_ in capability_ids:
+        if id_ in existing:
+            continue
+        item, supplier_id = available.get(id_, ({}, ""))
+        if not item or not supplier_id or item["role"] != brief.role or item["unit"] != brief.unit:
+            raise APIError(40001, "所选厂商已下架，或合作方式、单位与需求不符")
+        row = FactoryInquiry(id="RFQ-" + uuid4().hex[:24], buyer_id=user.id, supplier_id=supplier_id,
+                             project_key=project_key, capability_id=id_, capability=item, brief=brief_data)
+        db.add(row)
+        created[id_] = row
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        rows = project_inquiries(db, user.id, project_key)
+        if all(id_ in rows and rows[id_].brief == brief_data for id_ in capability_ids):
+            return ok([inquiry_out(rows[id_]) for id_ in capability_ids])
+        raise APIError(40901, "询价已在其他窗口更新，请刷新后重试") from exc
+    return ok([inquiry_out((existing | created)[id_]) for id_ in capability_ids])
+
+
+@router.post("/factory-inquiries/{inquiry_id}/quotes")
+def reply(inquiry_id: str, quote: Quote, db: Session = Depends(get_db),
+          user: User = Depends(get_current_user)):
+    require_supplier(user)
+    row = db.get(FactoryInquiry, inquiry_id)
+    if row is None or row.supplier_id != user.id:
+        raise APIError(40401, "未找到这份询价")
+    data = quote.model_dump(exclude={"revision"})
+    if quote.revision != row.revision:
+        if quote.revision + 1 == row.revision and all(row.quotes[-1][key] == value for key, value in data.items()):
+            return ok(inquiry_out(row))
+        raise APIError(40901, "报价已更新，请刷新后重试")
+    saved = {**data, "revision": row.revision + 1, "at": utcnow().isoformat() + "Z"}
+    result = db.execute(update(FactoryInquiry).where(
+        FactoryInquiry.id == inquiry_id, FactoryInquiry.revision == quote.revision,
+    ).values(revision=saved["revision"], quotes=[*row.quotes, saved]))
+    if result.rowcount != 1:
+        db.rollback()
+        raise APIError(40901, "报价已更新，请刷新后重试")
+    db.commit()
+    db.refresh(row)
+    return ok(inquiry_out(row))

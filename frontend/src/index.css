@@ -1046,3 +1046,19 @@ section.login-card {
 .decision-editor textarea { min-height: 3.3rem; resize: vertical; }
 .order-filters label { min-width: 0; }
 .reference-source > button { justify-self: start; }
+.sourcing-workspace .field { min-width: 0; }
+.sourcing-workspace h3 { margin-block: 1rem .5rem; }
+.sourcing-fields, .sourcing-catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .75rem;
+  margin-block: .75rem;
+}
+.sourcing-catalog article { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sourcing-pick, .sourcing-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-block: .75rem; }
+.sourcing-table { overflow-x: auto; margin-block: .75rem; }
+.sourcing-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.sourcing-table caption { text-align: left; font-weight: 600; padding-block: .5rem; }
+.sourcing-table th, .sourcing-table td { padding: .6rem; border-bottom: 1px solid #cbd5e1; vertical-align: top; }
+.sourcing-table td:first-child { min-width: 11rem; }
+.sourcing-text { white-space: pre-wrap; overflow-wrap: anywhere; }

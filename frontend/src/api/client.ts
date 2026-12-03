@@ -1,4 +1,5 @@
 import type { Connection, Conversation, Demand, MatchResult, Message, Supply, User } from '../types'
+import type { Capability, FactoryAnalysis, FactoryInquiry, FactoryQuote } from '../sourcing'
 
 const BASE = '/api/v1'
 
@@ -127,6 +128,20 @@ export const api = {
 
   zhihuReferences: (query: string) => request<{ status: 'live' | 'unconfigured'; sources: ZhihuReference[] }>(
     '/references/zhihu?q=' + encodeURIComponent(query),
+  ),
+
+  factories: () => request<{ capabilities: Capability[] }>('/factories'),
+  suggestBrief: (text: string) => request<{
+    status: 'deepseek' | 'unconfigured' | 'unavailable'
+    brief: FactoryInquiry['brief'] | null
+  }>('/sourcing-assistant', { method: 'POST', body: JSON.stringify({ text }) }),
+  analyzeFactories: (payload: { brief: FactoryInquiry['brief']; industry: string; demo: boolean; useAI: boolean }) =>
+    request<FactoryAnalysis>('/sourcing-assistant/analyze', { method: 'POST', body: JSON.stringify(payload) }),
+  factoryInquiries: () => request<FactoryInquiry[]>('/factory-inquiries'),
+  sendFactoryInquiries: (payload: { projectKey: string; capabilityIds: string[]; brief: FactoryInquiry['brief'] }) =>
+    request<FactoryInquiry[]>('/factory-inquiries', { method: 'POST', body: JSON.stringify(payload) }),
+  replyToFactoryInquiry: (id: string, payload: FactoryQuote) => request<FactoryInquiry>(
+    '/factory-inquiries/' + encodeURIComponent(id) + '/quotes', { method: 'POST', body: JSON.stringify(payload) },
   ),
 
   // 匹配

@@ -6,6 +6,7 @@ import SupplierHome from './pages/SupplierHome'
 import Connections from './pages/Connections'
 import Messages from './pages/Messages'
 import Payment from './pages/Payment'
+import { SourcingWorkspace, SupplierInquiries } from './pages/Sourcing'
 import { DEMAND_JIA } from './mock/data'
 import { api, ApiError, SESSION_EXPIRED } from './api/client'
 import type { DemandInput, SupplyInput } from './api/client'
@@ -13,7 +14,7 @@ import type { Connection, Demand, Supply, ThreadRef, User } from './types'
 
 type View = 'publish' | 'match' | 'connections' | 'home' | 'messages' | 'payment'
 
-const STEPS = ['发布需求', '匹配推荐', '意向单']
+const STEPS = ['采购工作台', '配件匹配', '意向单']
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -226,6 +227,8 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
             }}
           />
         ) : currentUser.role === 'supplier' ? (
+          <>
+          <SupplierInquiries />
           <SupplierHome
             currentUser={currentUser}
             supplies={supplies}
@@ -236,10 +239,13 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
             onRefresh={refreshOrders}
             onMessage={openThread}
           />
+          </>
         ) : view === 'publish' ? (
           <>
+            <SourcingWorkspace userId={currentUser.id} />
             <section className="card">
-              <h2>我的需求</h2>
+              <h2>配件采购需求</h2>
+              <p>已有 {connections.length} 张配件采购意向单。 <button className="secondary-btn" onClick={() => setView('connections')}>查看采购记录</button></p>
               <button className="secondary-btn" disabled={!currentDemand} onClick={() => openDemand(null, 'publish')}>新建需求</button>
               {demands.map(demand => <div className="received-row" key={demand.id}>
                 <span>{demand.product} × {demand.quantity} · {demand.id}</span>

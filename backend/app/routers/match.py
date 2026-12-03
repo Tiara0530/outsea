@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from ..envelope import APIError, ok
 from ..models import Demand, Supply, User
 from ..serializers import num
 from ..engine import match as run_match
+from ..matching_engine.engine import match as run_report
 
 router = APIRouter(prefix="/match", tags=["match"])
 
@@ -45,6 +46,7 @@ def _supply_to_engine(supply: Supply) -> dict:
 @router.get("/{demand_id}")
 def match_demand(
     demand_id: str,
+    report: bool = Query(default=False),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -55,7 +57,8 @@ def match_demand(
         raise APIError(40301, "forbidden: match is only visible to the demand owner")
 
     supplies = db.scalars(select(Supply).where(Supply.status == "active")).all()
-    result = run_match(
+    matcher = run_report if report else run_match
+    result = matcher(
         _demand_to_engine(demand),
         [_supply_to_engine(supply) for supply in supplies],
     )

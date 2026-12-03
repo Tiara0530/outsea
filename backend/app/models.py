@@ -162,3 +162,27 @@ class Message(Base):
     sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class FactoryProject(Base):
+    __tablename__ = "factory_projects"
+
+    buyer_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    project_key: Mapped[str] = mapped_column(String(36), primary_key=True)
+    brief: Mapped[dict] = mapped_column(JSON)
+
+
+class FactoryInquiry(Base):
+    __tablename__ = "factory_inquiries"
+    __table_args__ = (UniqueConstraint("buyer_id", "project_key", "capability_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    buyer_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    supplier_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    project_key: Mapped[str] = mapped_column(String(36))
+    capability_id: Mapped[str] = mapped_column(String(64))
+    capability: Mapped[dict] = mapped_column(JSON)
+    brief: Mapped[dict] = mapped_column(JSON)
+    quotes: Mapped[list] = mapped_column(JSON, default=list)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

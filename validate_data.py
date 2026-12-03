@@ -1,14 +1,16 @@
-"""数据校验与覆盖报告。用法：python data/validate_data.py
+"""数据校验与覆盖报告。用法：python validate_data.py 目录路径
 
 校验：主外键、来源标识、报价数量区间、币种、有效期、未知值、单位；
 并独立重算评测用例（候选/排除/待询项/金额）与预期对照，最后输出覆盖报告。
 示例数据与已核实数据分别统计。
 """
+import argparse
 import json
 import sys
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 CURRENCIES = {"CNY", "USD", "EUR"}
 SOURCE_TYPES = {"public_profile", "authorized_quote", "fictional_sample"}
@@ -352,8 +354,44 @@ def validate(data_dir):
     return errors, warns, report
 
 
+def validate_public_catalog(file):
+    catalog = json.loads(file.read_text(encoding="utf-8"))
+    if not catalog.get("version") or not catalog.get("capabilities"):
+        raise ValueError("目录需要版本号与至少一条能力")
+    ids = set()
+    coverage = defaultdict(int)
+    for row in catalog["capabilities"]:
+        id_ = row["id"]
+        if id_ in ids:
+            raise ValueError(f"能力编号重复：{id_}")
+        if row["role"] not in {"oem", "manufacturer", "manufacturing_service", "distributor"}:
+            raise ValueError(f"合作方式不明确：{id_}")
+        if not all(row.get(field) for field in ("name", "industry", "unit", "products", "processes", "source")):
+            raise ValueError(f"能力资料不完整：{id_}")
+        url = urlsplit(row["sourceUrl"])
+        if url.scheme != "https" or not url.hostname or url.username or not _date(row["sourceDate"]):
+            raise ValueError(f"缺少有效的公开来源或查阅日期：{id_}")
+        ids.add(id_)
+        coverage[row["industry"]] += 1
+    print(f"公开目录 {catalog['version']}，能力记录 {len(ids)} 条")
+    for industry, count in sorted(coverage.items()):
+        print(f"{industry}：{count} 条")
+
+
 def main():
-    d = Path(__file__).resolve().parent
+    parser = argparse.ArgumentParser(description="校验厂商数据目录")
+    default = Path(__file__).resolve().parent / "frontend/public/demo/factory-directory.json"
+    parser.add_argument("directory", nargs="?", type=Path, default=default, help="公开目录 JSON 或完整数据包目录")
+    d = parser.parse_args().directory
+    if d.suffix.lower() == ".json":
+        try:
+            validate_public_catalog(d)
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            parser.exit(1, f"公开目录校验失败：{exc}\n")
+        return
+    missing = [name + ".json" for name in FILES if not (d / (name + ".json")).is_file()]
+    if missing:
+        parser.exit(1, f"目录 {d} 缺少以下数据文件：{', '.join(missing)}\n")
     errors, warns, rep = validate(d)
     print(f"目录版本：{load(d)['industry-profiles']['version']}")
     print(f"厂商：已核实 {rep['verifiedSuppliers']} 家｜示例 {rep['sampleSuppliers']} 家（分开统计）")

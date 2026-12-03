@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     static_dir: str = str(PROJECT_DIR / "frontend" / "dist")
 
     zhihu_access_secret: SecretStr | None = None
+    deepseek_api_key: SecretStr | None = None
+    deepseek_model: str = "deepseek-flash"
+    factory_catalog_path: Path | None = None
 
     seed_on_startup: bool = True
 

@@ -51,7 +51,7 @@ export default function Login({ onLogin, serverError }: Props) {
         </p>
       </div>
 
-      <p className="demo-preview-entry"><a href="/demo/index.html">免登录体验企业找厂工作台 →</a></p>
+      <p className="demo-preview-entry"><a href="/demo/selection.html">免登录体验多行业找厂与询价 →</a></p>
 
       <div className="login-layout">
         <section className="card login-form">

@@ -2,11 +2,19 @@
 
 成员 3 负责推荐逻辑，成员 1 负责服务端编排、权限及业务复核。遵循[产品原则](../AGENTS.md)。目标是从企业的生产简报得到可核实的工厂候选和一份可修改的询价草稿。
 
+## 当前在线入口
+
+- 买家登录后进入「采购工作台」，按行业、产品或工艺浏览厂商，再选择合作方式和询价对象。生产简报在当前浏览器按账号保存。发送后，所有询价与报价版本都保存在服务端，只有买家和对应的供应商能看到。演示可用买家 `jia` 和供应商 `a`、`b` 分别登录，向两家整机代工厂询 2 台样机与首批 100 台。配件采购记录与生产询价分别查看。
+- 「用 DeepSeek 整理」从用户确认提交的原话提取简报字段，用户可修改。不配密钥或调用失败时可继续手填。「查知乎工艺参考」使用现有服务端适配器。两路密钥分别为 `OUTSEA_DEEPSEEK_API_KEY`、`OUTSEA_ZHIHU_ACCESS_SECRET`，模型可用 `OUTSEA_DEEPSEEK_MODEL` 设置。供应商筛选始终基于目录记录。
+- 路由包括 `GET /api/v1/factories`、`POST /api/v1/sourcing-assistant`、`POST /api/v1/sourcing-assistant/analyze`、`GET/POST /api/v1/factory-inquiries` 和 `POST /api/v1/factory-inquiries/{id}/quotes`。模型只给规则筛出的候选排序。产品、工艺、待确认项与来源由程序从实际记录生成，模型输出异常时沿用规则。询价要求产品、合作方式、首批量和单位一致。厂商可暂留金额为空，并按版本补充答复。
+- 正式目录由数据同学在服务环境设置 `OUTSEA_FACTORY_CATALOG_PATH`，指向已核实的 JSON 文件。容器部署时需将该文件挂载到容器并传入容器内路径。顶层字段使用 `version`、`capabilities`。每条能力填 `id, account, name, industry, products, processes, role, unit, source, sourceDate`，其中 `account` 是已登记的供应商账号，`role` 为 `oem`、`manufacturer` 或 `distributor`，`sourceDate` 用 YYYY-MM-DD。可附 `moq, sampleDays, capacity`。没有真实数据时，启用演示种子的环境显示标明「演示」的虚构目录。正式环境可关闭演示种子。
+- 公开初版目录收录 17 家企业，覆盖电脑与电子、服装、工业加工、包装、工业陶瓷。来源及查看日期随数据记录，未接入的企业可用于比较和导出，已接入的企业可站内收发询价。免登录演示在 `/demo/selection.html`，覆盖 7 个用例。真实项目报价与线上密钥需在团队环境核验。
+
 ## 两个 API 如何配合
 
 | 接入 | 输入 → 输出 | 网页怎么用 |
 |---|---|---|
-| DeepSeek API（待接入） | 从企业原话提取目标产品、市场、首批量、样机数量、预算、交期、工艺、物料和贴牌要求；在后端提供的候选中说明适配点、缺口和待询问题 | 企业可编辑生产简报、比较候选工厂、调整待确认事项，再自行确认询价对象 |
+| DeepSeek API（已接入简报整理，真实密钥待现场验证） | 从企业原话提取目标产品、市场、首批量、样机数量、预算、交期、工艺、物料和贴牌要求；在后端提供的候选中说明适配点、缺口和待询问题 | 企业可编辑生产简报、比较候选工厂、调整待确认事项，再自行确认询价对象 |
 | 知乎比赛平台（已有搜索链路） | 按工艺、型号、应用或技术问题，复用[现有适配器](../backend/app/routers/zhihu.py)取得作者、标题、短摘要和原文 | 把资料挂到对应的技术决策，例如对比不同散热方案。验证某家工厂能否加工、是否有排期，使用工厂档案或正式答复 |
 
 ## 建议实现次序
@@ -38,7 +46,7 @@
 | 工厂候选 | `supplierId, capabilityId, role, evidenceIds, matchedRequirements, openQuestions`。部件报价另外引用 `supplyId`；技术资料沿用标题、作者和 URL |
 | 逐厂询价草稿 | `projectId, supplierId, capabilityId, sampleQty, batchQty, requirements, requestedQuoteItems`。列出各自需回复的工艺、排期、费用与交货条件 |
 
-建议新增服务端 `POST /api/v1/sourcing-assistant`，由成员 1 与成员 2 定稿后登记到[接口规范](../docs/03-接口规范.md)。DeepSeek 密钥及模型名走服务端配置，拟用 `OUTSEA_DEEPSEEK_API_KEY` 和 `OUTSEA_DEEPSEEK_MODEL`。知乎沿用 `OUTSEA_ZHIHU_ACCESS_SECRET` 与 `GET /api/v1/references/zhihu?q=...`。发给模型的简报只包含本次匹配所需信息。
+扩展现有服务端 `POST /api/v1/sourcing-assistant`，由成员 1 与成员 2 定稿后登记到[接口规范](../docs/03-接口规范.md)。DeepSeek 密钥及模型名走服务端配置，拟用 `OUTSEA_DEEPSEEK_API_KEY` 和 `OUTSEA_DEEPSEEK_MODEL`。知乎沿用 `OUTSEA_ZHIHU_ACCESS_SECRET` 与 `GET /api/v1/references/zhihu?q=...`。发给模型的简报只包含本次匹配所需信息。
 
 ## 联合验收
 

@@ -1,0 +1,91 @@
+from uuid import uuid4
+
+from app import demo
+from app.matching_engine.contract import assert_valid
+from app.matching_engine.engine import match
+from app.routers import sourcing
+
+
+def test_uploaded_engine_import_and_report(buyer):
+    report = match(demo.demo_demand(), demo.SUPPLIES)
+    assert_valid(report)
+    assert report["plans"][0]["totalAmount"] == 90_000
+    body = buyer.get("/api/v1/match/D001?report=true").json()
+    assert body["code"] == 0
+    assert body["data"]["plans"][0]["totalAmount"] == 90_000
+
+
+def test_factory_inquiries_are_scoped_and_keep_quote_versions(app, buyer, login_as, supplier_a):
+    app.state.settings.seed_on_startup = True
+    supplier_b = login_as("b")
+    other = login_as("c")
+    directory = buyer.get("/api/v1/factories").json()["data"]
+    assert any(item["demo"] and item["canInquire"] for item in directory["capabilities"])
+    assert any(not item["demo"] and not item["canInquire"] and item["sourceUrl"] for item in directory["capabilities"])
+    assert len({item["industry"] for item in directory["capabilities"]}) >= 4
+    assert all("account" not in item for item in directory["capabilities"])
+
+    base = "/api/v1/factory-inquiries"
+    brief = {"product": "贴牌台式机", "market": "德国", "role": "oem",
+             "batchQty": 100, "sampleQty": 2, "unit": "台"}
+    payload = {"projectKey": str(uuid4()), "brief": brief, "capabilityIds": ["pc-a", "pc-b"]}
+    assert buyer.post(base, json={**payload, "capabilityIds": ["pc-a", "cpu-c"]}).json()["code"] == 40001
+    assert buyer.get(base).json()["data"] == []
+    payload["brief"] = {**brief, "requirements": "德文包装"}
+    created = buyer.post(base, json=payload).json()
+    assert created["code"] == 0
+    rows = created["data"]
+    assert [row["status"] for row in rows] == ["sent", "sent"]
+    assert buyer.post(base, json=payload).json()["data"] == rows
+    assert buyer.post(base, json={**payload, "brief": {**brief, "batchQty": 300}}).json()["code"] == 40901
+    assert other.get(base).json()["data"] == []
+    assert supplier_a.get(base).json()["data"] == rows[:1]
+    assert supplier_b.get(base).json()["data"] == rows[1:]
+
+    url = f"{base}/{rows[0]['id']}/quotes"
+    quote = {"revision": 0, "currency": "EUR", "unitPrice": 180, "terms": "100 台，不含运费"}
+    assert supplier_b.post(url, json=quote).json()["code"] == 40401
+    reply = supplier_a.post(url, json=quote).json()["data"]
+    assert reply["status"] == "replied"
+    assert supplier_a.post(url, json=quote).json()["data"] == reply
+    assert supplier_a.post(url, json={**quote, "unitPrice": 190}).json()["code"] == 40901
+    assert supplier_a.post(url, json={**quote, "revision": 1, "unitPrice": 190}).json()["code"] == 0
+    updated = next(row for row in buyer.get(base).json()["data"] if row["id"] == rows[0]["id"])
+    assert [item["unitPrice"] for item in updated["quotes"]] == [180, 190]
+
+
+def test_assistant_unconfigured_fallback_and_parsed_response(app, buyer, monkeypatch):
+    body = {"text": "德国市场，先打样 2 台，量产 100 台"}
+    url = "/api/v1/sourcing-assistant"
+    app.state.settings.deepseek_api_key = None
+    assert buyer.post(url, json=body).json()["data"] == {"status": "unconfigured", "brief": None}
+
+    from pydantic import SecretStr
+
+    app.state.settings.deepseek_api_key = SecretStr("test-placeholder")
+    def failed(*args):
+        raise TimeoutError()
+
+    monkeypatch.setattr(sourcing, "extract_brief", failed)
+    assert buyer.post(url, json=body).json()["data"] == {"status": "unavailable", "brief": None}
+    monkeypatch.setattr(sourcing, "extract_brief", lambda *args: sourcing.Brief(market="德国", batchQty=100, sampleQty=2))
+    result = buyer.post(url, json=body).json()["data"]
+    assert result["status"] == "deepseek"
+    assert (result["brief"]["batchQty"], result["brief"]["sampleQty"]) == (100, 2)
+
+
+def test_analysis_verifies_candidate_ids_and_falls_back(app, buyer, monkeypatch):
+    from pydantic import SecretStr
+
+    app.state.settings.deepseek_api_key = SecretStr("test-placeholder")
+    url = "/api/v1/sourcing-assistant/analyze"
+    body = {"brief": {"product": "CPU", "role": "distributor", "batchQty": 100, "unit": "件"},
+            "industry": "电脑与电子", "useAI": True}
+    monkeypatch.setattr(sourcing, "deepseek_json", lambda *args: {"order": ["unknown"]})
+    result = buyer.post(url, json=body).json()["data"]
+    assert result["mode"] == "rules"
+    assert {item["id"] for item in result["candidates"]} == {"public-mouser", "public-digikey"}
+    monkeypatch.setattr(sourcing, "deepseek_json", lambda *args: {"order": ["public-digikey", "public-mouser"]})
+    result = buyer.post(url, json=body).json()["data"]
+    assert result["mode"] == "deepseek"
+    assert [item["id"] for item in result["candidates"]] == ["public-digikey", "public-mouser"]
