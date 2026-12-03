@@ -1,0 +1,63 @@
+name: Live AI sourcing check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/live-ai.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  live-search:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -r backend/requirements.txt
+      - name: Search for two real sourcing briefs
+        working-directory: backend
+        env:
+          OUTSEA_DEEPSEEK_UNLOCK_KEY: ${{ secrets.OUTSEA_DEEPSEEK_UNLOCK_KEY }}
+          OUTSEA_DATABASE_URL: 'sqlite:///:memory:'
+          OUTSEA_SEED_ON_STARTUP: 'false'
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          from fastapi.testclient import TestClient
+          from app.config import get_settings
+          from app.main import create_app
+
+          if not os.getenv("OUTSEA_DEEPSEEK_UNLOCK_KEY"):
+              sys.exit("等待仓库配置 OUTSEA_DEEPSEEK_UNLOCK_KEY，本次没有调用模型。")
+          settings = get_settings()
+          if not settings.deepseek_api_key:
+              sys.exit("项目密文未能加载，本次没有调用模型。")
+          with TestClient(create_app(settings)) as client:
+              for qty in (100, 20):
+                  response = client.post("/api/v1/public/sourcing-assistant/search", json={
+                      "text": f"想在德国销售贴牌迷你主机，先打样 2 台，首批 {qty} 台。",
+                  })
+                  response.raise_for_status()
+                  data = response.json().get("data") or {}
+                  brief = data.get("brief", {})
+                  candidates = data.get("candidates", [])
+                  if data.get("mode") != "deepseek":
+                      sys.exit(f"首批 {qty} 台：未取得真实 DeepSeek 分析。")
+                  if (brief.get("batchQty"), brief.get("sampleQty")) != (qty, 2):
+                      sys.exit(f"首批 {qty} 台：模型返回的采购数量与输入不一致。")
+                  if not candidates:
+                      sys.exit(f"首批 {qty} 台：模型返回了简报，但没有匹配到目录中的厂商。")
+                  print(f"首批 {qty} 台，打样 2 台：真实模型验证通过。候选目录 ID：",
+                        ", ".join(row["id"] for row in candidates))
+          PY
