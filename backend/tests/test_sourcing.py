@@ -152,3 +152,10 @@ def test_web_discovery_rejects_unsourced_claims_and_preserves_moq_warning(monkey
     assert len(data["records"]) == 1 and data["matches"][0]["conflict"]
     assert data["records"][0]["sourceUrl"] == page["url"]
     assert data["endorsements"][data["records"][0]["id"]]["target"] == "AX-42"
+
+
+def test_model_brief_keeps_requirements_returned_as_a_list():
+    parsed = sourcing.read_search_result({"brief":{"product":"工控机","batchQty":20,"requirements":["贴牌","静音"],
+                                                   "sampleDate":"待定"}, "matches":[]})
+    assert parsed.brief.requirements == "贴牌；静音"
+    assert parsed.brief.batchQty == 20 and parsed.brief.sampleDate is None

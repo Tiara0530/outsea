@@ -207,13 +207,26 @@ def read_search_result(raw: dict) -> SearchResult:
     if not isinstance(brief, dict):
         raise ValueError("Missing brief")
     fields = {k:v for k,v in brief.items() if k in Brief.model_fields and v is not None}
+    requirements = fields.get("requirements")
+    if isinstance(requirements, list):
+        fields["requirements"] = "；".join(str(value) for value in requirements if isinstance(value, (str, int, float)))[:2400]
+    elif isinstance(requirements, dict):
+        fields["requirements"] = "；".join(f"{k}：{v}" for k,v in requirements.items()
+                                           if isinstance(v, (str, int, float)))[:2400]
+    # Preserve valid fields when a nonessential value uses an unexpected model format.
+    try:
+        parsed_brief = Brief.model_validate(fields)
+    except ValidationError as exc:
+        for error in exc.errors(include_input=False):
+            fields.pop(error["loc"][0], None)
+        parsed_brief = Brief.model_validate(fields)
     matches = []
     for match in (raw.get("matches") or [])[:6]:
         try:
             matches.append(SearchMatch.model_validate(match))
         except ValidationError:
             continue
-    return SearchResult(brief=Brief.model_validate(fields), matches=matches,
+    return SearchResult(brief=parsed_brief, matches=matches,
                         webQuery=str(raw.get("webQuery") or "")[:120], question=str(raw.get("question") or "")[:120])
 
 
@@ -233,7 +246,8 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
         }, ensure_ascii=False), (
             "Match a business production brief to this directory. Return JSON with brief and matches. "
             "In brief use product, market, batchQty, sampleQty, unit, requirements and optional role. "
-            "Keep user product and quantities; omit unknown fields. Use oem for branded whole products, "
+            "requirements must be a single plain string, quantities integer numbers, product and market plain "
+            "strings. Keep user product and quantities; omit unknown fields. Use oem for branded whole products, "
             "manufacturer for custom parts, distributor for stock, manufacturing_service for sourcing networks. "
             "Rank up to six relevant entries from the directory; give [] for unrelated requests. "
             "Exclude a component or enclosure maker when a whole system is required. Never substitute other "

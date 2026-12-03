@@ -18,7 +18,9 @@ def search(page, text):
     assert data.get("mode") == "deepseek", f"Expected real model response; mode={data.get('mode')}, reason={data.get('reason')}, code={body.get('code')}"
     expect(page.locator("#status")).to_contain_text("DeepSeek 已分析", timeout=12000)
     print("真实搜索", data["brief"].get("product"), data["brief"].get("batchQty"),
-          data.get("sources"), "公开候选", [r["id"] for r in data["candidates"]], flush=True)
+          data.get("sources"), "知乎文章数", len(data.get("references", [])), "有明确推荐",
+          sum(bool(r.get("recommendation")) for r in data["candidates"]),
+          "公开候选", [r["id"] for r in data["candidates"]], flush=True)
     return data
 
 
