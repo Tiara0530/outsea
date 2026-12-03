@@ -15,7 +15,7 @@ def search(page, text):
         page.get_by_role("button", name="AI 搜工厂").click()
     body = sent.value.json()
     data = body.get("data") or {}
-    assert data.get("mode") == "deepseek", "Expected real model response"
+    assert data.get("mode") == "deepseek", f"Expected real model response; mode={data.get('mode')}, reason={data.get('reason')}, code={body.get('code')}"
     expect(page.locator("#status")).to_contain_text("DeepSeek 已分析", timeout=12000)
     print("真实搜索", data["brief"].get("product"), data["brief"].get("batchQty"),
           data.get("sources"), "公开候选", [r["id"] for r in data["candidates"]], flush=True)

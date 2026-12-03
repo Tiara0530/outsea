@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import deque
 from datetime import date
 from http.client import HTTPException, HTTPSConnection
@@ -11,7 +12,7 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -85,7 +86,7 @@ def list_factories(db: Session = Depends(get_db), user: User = Depends(get_curre
 
 
 def deepseek_json(text: str, instructions: str, settings: Settings) -> dict:
-    connection = HTTPSConnection("api.deepseek.com", timeout=12)
+    connection = HTTPSConnection("api.deepseek.com", timeout=25)
     assert settings.deepseek_api_key
     try:
         connection.request("POST", "/chat/completions", body=json.dumps({
@@ -96,7 +97,7 @@ def deepseek_json(text: str, instructions: str, settings: Settings) -> dict:
             ],
             "thinking": {"type": "disabled"},
             "response_format": {"type": "json_object"},
-            "max_tokens": 1200,
+            "max_tokens": 2200,
         }).encode("utf-8"), headers={
             "Authorization": "Bearer " + settings.deepseek_api_key.get_secret_value(),
             "Content-Type": "application/json",
@@ -200,6 +201,22 @@ class SearchResult(BaseModel):
     question: ShortText = ""
 
 
+def read_search_result(raw: dict) -> SearchResult:
+    # Model output may encode an unknown field as null or supply extra descriptive fields.
+    brief = raw.get("brief")
+    if not isinstance(brief, dict):
+        raise ValueError("Missing brief")
+    fields = {k:v for k,v in brief.items() if k in Brief.model_fields and v is not None}
+    matches = []
+    for match in (raw.get("matches") or [])[:6]:
+        try:
+            matches.append(SearchMatch.model_validate(match))
+        except ValidationError:
+            continue
+    return SearchResult(brief=Brief.model_validate(fields), matches=matches,
+                        webQuery=str(raw.get("webQuery") or "")[:120], question=str(raw.get("question") or "")[:120])
+
+
 @router.post("/public/sourcing-assistant/search")
 def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_settings)):
     if not settings.deepseek_api_key:
@@ -208,7 +225,7 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
     catalog = {row.id: row for row in capabilities}
     reserve_guest_call()
     try:
-        result = SearchResult.model_validate(deepseek_json(json.dumps({
+        result = read_search_result(deepseek_json(json.dumps({
             "request": payload.text,
             "previousBrief": payload.previous.model_dump(mode="json") if payload.previous else None,
             "previousClarification": payload.previousQuestion,
@@ -229,6 +246,10 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
             "whole products and parts, return one specific question in Chinese. Omit question for an explicitly "
             "named component or branded/custom finished product. Questions must not block useful search."
         ), settings))
+        edit_quantity = re.fullmatch(r"\s*(?:只)?(?:把)?首批(?:数量)?(?:改为|改成|调整为|降到|减到)\s*(\d+)\s*(台|套|件|个|片)[，,。\s]*(?:其余不变|其他不变)?[。\s]*", payload.text)
+        if payload.previous and edit_quantity and 1 <= int(edit_quantity[1]) <= 10_000_000:
+            result.brief = payload.previous.model_copy(update={"batchQty": int(edit_quantity[1]), "unit": edit_quantity[2]})
+            result.question = ""
         candidates = []
         seen = set()
         for match in result.matches:
@@ -263,8 +284,12 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
         candidates.sort(key=lambda row: (bool(row.get("conflict")), not bool(row.get("minimum")), not row["recommendation"]))
         return ok({**answer, "discovered": discovery["records"], "sources": discovery["sources"],
                    "references": discovery["references"], "searchedPages": discovery["pages"]})
-    except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError):
-        return ok({"mode": "unavailable"})
+    except ValidationError as exc:
+        # Only include field names and error codes, never input text or credentials.
+        return ok({"mode": "unavailable", "reason": [{"field": e["loc"], "error": e["type"]}
+                                                       for e in exc.errors(include_input=False)][:3]})
+    except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError) as exc:
+        return ok({"mode": "unavailable", "reason": type(exc).__name__})
 
 
 def analyze_catalog(payload: AnalysisInput, records: list[dict], settings: Settings, *, guest: bool = False):
