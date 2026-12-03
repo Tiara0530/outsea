@@ -42,11 +42,10 @@ def exercise(page):
     lead = leads[0]
     assert lead["sourceUrl"].startswith("https://") and lead["evidence"]
     print("新来源", lead["name"], lead["sourceUrl"], flush=True)
-    card = page.locator("#cards article").filter(has_text=lead["name"]).first
+    card = page.locator(f'#cards article[data-capability="{lead["id"]}"]')
     card.get_by_role("button", name="查看厂商详情").click()
     page.locator("#sample-add").click()
-    download = page.expect_download()
-    with download:
+    with page.expect_download() as download:
         page.locator("#download").click()
     assert lead["sourceUrl"] in Path(download.value.path()).read_text(encoding="utf-8-sig")
     page.get_by_role("button", name="登记报价").click()

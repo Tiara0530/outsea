@@ -161,6 +161,7 @@ function render() {
     if (!item) continue;
     const card = element('article', '', cards);
     card.className = 'card';
+    card.dataset.capability = item.id;
     element('h3', (row.matchedProducts[0] || item.products[0]) + ' · ' + item.name, card);
     element('p', roles[item.role] + ' · ' + item.industry, card);
     element('p', '公开能力：' + [...row.matchedProducts, ...row.matchedProcesses].join('、'), card);
