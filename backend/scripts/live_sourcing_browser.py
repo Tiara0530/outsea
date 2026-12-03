@@ -43,7 +43,8 @@ def exercise(page):
     assert leads, "No sourced out-of-directory product returned"
     lead = leads[0]
     assert lead["sourceUrl"].startswith("https://") and lead["evidence"]
-    print("新来源", lead["name"], lead["sourceUrl"], flush=True)
+    assert lead["sourceType"] in {"公开产品资料", "供应商店铺页"}
+    print("新来源", lead["sourceType"], lead["name"], lead["sourceUrl"], flush=True)
     card = page.locator(f'#cards article[data-capability="{lead["id"]}"]')
     card.get_by_role("button", name="查看厂商详情").click()
     page.locator("#sample-add").click()

@@ -109,7 +109,8 @@ function showDetail(item) {
   list.className = 'specs';
   const { brief } = currentLine(item);
   for (const [label, value] of [
-    ['合作方式', roles[item.role]], ['产品范围', item.products.join('、')], ['制造工艺', item.processes.join('、')],
+    ['合作方式', roles[item.role] + (item.sourceType === '供应商店铺页' ? '（店铺线索，生产方身份待核实）' : '')],
+    ['来源类型', item.sourceType || '企业公开资料'], ['产品范围', item.products.join('、')], ['制造工艺', item.processes.join('、') || '待确认'],
     ['打样', brief.sampleQty ? '请厂商确认能否打样 ' + brief.sampleQty + ' ' + brief.unit + '，并报样品费和周期。' : '样品费用与周期待询'],
     ['首批', brief.batchQty ? '请厂商确认是否接受 ' + brief.batchQty + ' ' + brief.unit + '，并给出阶梯报价。' : '起订量和阶梯报价待询'],
     ['实际交付', '需核实具体型号、排期、包装和运输条件'], [item.evidence ? '检索日期' : '资料日期', item.sourceDate],
@@ -163,7 +164,7 @@ function render() {
     card.className = 'card';
     card.dataset.capability = item.id;
     element('h3', (row.matchedProducts[0] || item.products[0]) + ' · ' + item.name, card);
-    element('p', roles[item.role] + ' · ' + item.industry, card);
+    element('p', roles[item.role] + ' · ' + (item.sourceType || item.industry), card);
     element('p', '公开能力：' + [...row.matchedProducts, ...row.matchedProcesses].join('、'), card);
     if (row.gaps.length) element('p', row.gaps.join(' · '), card);
     if (row.recommendation) sourceLink(card, '知乎推荐 · ' + row.recommendation.target, row.recommendation.url);
@@ -196,7 +197,7 @@ function renderComparison() {
     const latest = line.quotes?.[line.quotes.length - 1];
     for (const value of [item.name + ' · ' + (item.processes.join('、') || item.products[0]), (line.kind || '询价') + ' · ' + line.brief.product, (line.brief.sampleQty ?? '待定') + ' / ' + (line.brief.batchQty ?? '待定') + ' ' + line.brief.unit, latest ? quoteSummary(line, latest) : '单价、样品费、开模费、运费和交期待询']) element('td', value, row);
     const actions = element('td', '', row);
-    const contact = element('a', '联系官网 ↗', actions);
+    const contact = element('a', item.sourceType === '供应商店铺页' ? '查看店铺 ↗' : '查看来源 ↗', actions);
     if (item.sourceUrl?.startsWith('https://')) contact.href = item.sourceUrl;
     contact.target = '_blank'; contact.rel = 'noreferrer';
     element('button', latest ? '查看与更新报价' : '登记报价', actions).addEventListener('click', () => editQuote(line));
