@@ -1,0 +1,26 @@
+name: Public Render demo acceptance
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/render-demo.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  public-demo:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright
+      - name: Test the public website with a fresh browser and no credentials
+        run: python backend/scripts/live_sourcing_browser.py --render

@@ -1,15 +1,16 @@
-"""Exercise the deployed frontend bundle and the real guest API on a CI loopback server."""
+"""Exercise the guest procurement flow against a local server or the public demo."""
+import argparse
+import json
 from pathlib import Path
 import subprocess
 import sys
 import time
-from urllib.error import URLError
 from urllib.request import urlopen
-
-from playwright.sync_api import expect, sync_playwright
 
 
 def search(page, text):
+    from playwright.sync_api import expect
+
     page.locator("#query").fill(text)
     with page.expect_response(lambda r: r.url.endswith("/public/sourcing-assistant/search"), timeout=135000) as sent:
         page.get_by_role("button", name="AI 搜工厂").click()
@@ -24,8 +25,8 @@ def search(page, text):
     return data
 
 
-def exercise(page):
-    page.goto("http://127.0.0.1:8000/")
+def exercise(page, base_url):
+    page.goto(base_url)
     page.locator("#query").wait_for()
     assert not page.locator("#cards").is_visible()
     first = search(page, "准备在德国推出贴牌迷你主机，先打样2台，首批100台。")
@@ -66,19 +67,46 @@ def exercise(page):
     print("浏览器通过：搜索、修改数量、切换部件、查证新来源、打样、导出、刷新恢复及窄屏。")
 
 
+def run_browser(base_url):
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome")
+        try:
+            exercise(browser.new_page(accept_downloads=True), base_url)
+        finally:
+            browser.close()
+
+
+def wait_for_health(base_url, seconds):
+    deadline = time.monotonic() + seconds
+    last_error = None
+    while time.monotonic() < deadline:
+        try:
+            with urlopen(f"{base_url}/api/v1/health", timeout=10) as response:
+                health = json.load(response)["data"]
+            if health.get("status") == "up":
+                return
+            last_error = "unexpected health status"
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            last_error = exc
+        time.sleep(2)
+    raise RuntimeError(f"{base_url} did not become ready: {last_error}")
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--render", action="store_true", help="Test the public Render service as a guest")
+    if parser.parse_args().render:
+        public_url = "https://outsea-sourcing-demo.onrender.com"
+        wait_for_health(public_url, 300)
+        run_browser(public_url)
+        sys.exit(0)
+    local_url = "http://127.0.0.1:8000"
     server = subprocess.Popen([sys.executable, "main.py", "--host", "127.0.0.1", "--port", "8000"])
     try:
-        for _ in range(60):
-            try:
-                with urlopen("http://127.0.0.1:8000/api/v1/health", timeout=1):
-                    break
-            except URLError:
-                time.sleep(.5)
-        with sync_playwright() as p:
-            browser = p.chromium.launch(channel="chrome")
-            exercise(browser.new_page(accept_downloads=True))
-            browser.close()
+        wait_for_health(local_url, 30)
+        run_browser(local_url)
     finally:
         server.terminate()
         server.wait(timeout=15)
