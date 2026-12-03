@@ -1,5 +1,9 @@
 # OUTSEA · 出海企业生产对接平台
 
+[一键部署比赛体验站](https://render.com/deploy?repo=https://github.com/Tiara0530/outsea)
+
+登录 Render，选择本仓库并将本机解锁文件的内容填入 `OUTSEA_DEEPSEEK_UNLOCK_KEY`。私有仓库需要仓库管理员授予 Render 读取权限。要使用知乎站内接口，可在服务的 Environment 里添加 `OUTSEA_ZHIHU_ACCESS_SECRET`；仅配置 DeepSeek 也可检索网页索引中的知乎资料。免费实例的 SQLite 演示记录可能在重启或重新部署后清空，访客的询价清单保存在自己的浏览器中。
+
 [![CI](https://github.com/Tiara0530/outsea/actions/workflows/ci.yml/badge.svg)](https://github.com/Tiara0530/outsea/actions/workflows/ci.yml)
 
 > 知乎黑客松 S3 · 湾区共创季 —— 方向 3「出海新航路」

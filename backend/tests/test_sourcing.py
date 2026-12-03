@@ -128,8 +128,27 @@ def test_guest_search_grounds_factory_details_in_public_catalog(app, client, mon
                             {"id": "invented", "evidence": ["工业电脑"]}]}
 
     monkeypatch.setattr(sourcing, "deepseek_json", reply)
+    monkeypatch.setattr("app.discovery.retrieve", lambda *args: ({"web": "live", "zhihu": "web"}, [], []))
     for quantity in (100, 20):
         data = client.post(url, json={"text": f"德国贴牌迷你主机，打样 2 台，首批 {quantity} 台"}).json()["data"]
         assert data["mode"] == "deepseek" and data["brief"]["batchQty"] == quantity
         assert len(data["candidates"]) == 1 and data["candidates"][0]["matchedProducts"] == ["工业电脑"]
         assert "保证最低价" not in str(data)
+
+
+def test_web_discovery_rejects_unsourced_claims_and_preserves_moq_warning(monkeypatch):
+    from app.discovery import discover
+    brief = sourcing.Brief(product="皂液器", role="manufacturer", batchQty=20, unit="套")
+    page = {"title":"Acme wall dispenser", "excerpt":"Acme manufactures model AX-42. Minimum order 100 sets.",
+            "url":"https://manufacturer.example/ax-42"}
+    ref = {"title":"AX-42 选型", "excerpt":"同类产品里我推荐 AX-42，拆洗方便。",
+           "url":"https://www.zhihu.com/question/42"}
+    monkeypatch.setattr("app.discovery.retrieve", lambda *args: ({"web":"live","zhihu":"official"}, [page], [ref]))
+    lead = {"page":0, "name":"Acme", "product":"壁挂皂液器 AX-42", "role":"manufacturer",
+            "quote":"Acme manufactures model AX-42.", "minQty":100, "minQuote":"Minimum order 100 sets."}
+    reply = {"leads":[dict(lead, quote="invented capability"), lead],
+             "endorsements":[{"id":"0","ref":0,"target":"AX-42","quote":"我推荐 AX-42，拆洗方便"}]}
+    data = discover(brief, "soap dispenser", [], None, lambda *args: reply)
+    assert len(data["records"]) == 1 and data["matches"][0]["conflict"]
+    assert data["records"][0]["sourceUrl"] == page["url"]
+    assert data["endorsements"][data["records"][0]["id"]]["target"] == "AX-42"

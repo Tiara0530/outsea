@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: outsea-sourcing-demo
+    runtime: docker
+    plan: free
+    branch: main
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: OUTSEA_DEEPSEEK_UNLOCK_KEY
+        sync: false
+      - key: OUTSEA_JWT_SECRET
+        generateValue: true
+      - key: OUTSEA_COOKIE_SECURE
+        value: "true"

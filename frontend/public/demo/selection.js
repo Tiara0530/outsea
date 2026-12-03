@@ -23,6 +23,10 @@ let activeRequest = '';
 let detailItem = null;
 let loading = false;
 let revision = 0;
+let lastBrief = null;
+let pendingQuestion = '';
+let baseRecords = [];
+const reveal = () => document.body.classList.remove('landing');
 
 function element(tag, text, parent) {
   const node = document.createElement(tag);
@@ -54,7 +58,8 @@ function currentLine(item) {
 }
 
 function hasLine(line) {
-  return cart.some(entry => JSON.stringify(entry) === JSON.stringify(line));
+  return cart.some(entry => entry.id === line.id && entry.request === line.request &&
+    JSON.stringify(entry.brief) === JSON.stringify(line.brief) && entry.kind === line.kind);
 }
 
 function saveCart() {
@@ -62,9 +67,10 @@ function saveCart() {
   catch { byId('status').textContent = '浏览器未能保存清单，请在离开前下载。'; }
 }
 
-function selectLine(item) {
+function selectLine(item, sample) {
   const line = currentLine(item);
-  if (!hasLine(line)) cart.push(line);
+  if (sample) { line.kind = '打样'; line.brief.sampleQty = sample; }
+  if (!hasLine(line)) cart.push({...line, factory:item});
   saveCart();
   render();
 }
@@ -81,17 +87,28 @@ function showDetail(item) {
     ['合作方式', roles[item.role]], ['产品范围', item.products.join('、')], ['制造工艺', item.processes.join('、')],
     ['打样', brief.sampleQty ? '请厂商确认能否打样 ' + brief.sampleQty + ' ' + brief.unit + '，并报样品费和周期。' : '样品费用与周期待询'],
     ['首批', brief.batchQty ? '请厂商确认是否接受 ' + brief.batchQty + ' ' + brief.unit + '，并给出阶梯报价。' : '起订量和阶梯报价待询'],
-    ['实际交付', '需核实具体型号、排期、包装和运输条件'], ['资料日期', item.sourceDate],
+    ['实际交付', '需核实具体型号、排期、包装和运输条件'], [item.evidence ? '检索日期' : '资料日期', item.sourceDate],
   ]) { element('dt', label, list); element('dd', value, list); }
+  if (item.evidence) element('blockquote', item.evidence, body);
+  if (item.minimumEvidence) element('p', '公开起订量依据：' + item.minimumEvidence, body);
+  const endorsement = suggestions.find(row => row.id === item.id)?.recommendation;
+  if (endorsement) sourceLink(body, '知乎 · ' + endorsement.target + '：' + endorsement.quote, endorsement.url);
   const source = element('a', item.source + ' ↗', body);
   source.href = item.sourceUrl; source.target = '_blank'; source.rel = 'noreferrer';
   const selected = hasLine(currentLine(item));
   byId('detail-add').disabled = selected;
   byId('detail-add').textContent = selected ? '已加入本次需求的询价清单' : '加入询价清单';
+  byId('sample-order').value = brief.sampleQty || '';
   byId('detail').showModal();
 }
 
 function key(label) { return label.toLowerCase().replace(/\s/g, ''); }
+
+function sourceLink(parent, title, url) {
+  if (typeof url !== 'string' || !url.startsWith('https://')) return;
+  const link = element('a', title, parent);
+  link.href = url; link.target = '_blank'; link.rel = 'noreferrer';
+}
 
 function analyzeRules(caps, brief, industry) {
   const product = key(brief.product);
@@ -119,10 +136,12 @@ function render() {
     if (!item) continue;
     const card = element('article', '', cards);
     card.className = 'card';
-    element('h3', item.name, card);
+    element('h3', (row.matchedProducts[0] || item.products[0]) + ' · ' + item.name, card);
     element('p', roles[item.role] + ' · ' + item.industry, card);
     element('p', '公开能力：' + [...row.matchedProducts, ...row.matchedProcesses].join('、'), card);
     if (row.gaps.length) element('p', row.gaps.join(' · '), card);
+    if (row.recommendation) sourceLink(card, '知乎推荐 · ' + row.recommendation.target, row.recommendation.url);
+    if (row.conflict) element('strong', '当前批量与公开起订条件有冲突', card).className = 'flag';
     const actions = element('div', '', card);
     actions.className = 'actions';
     element('button', '查看厂商详情', actions).addEventListener('click', () => showDetail(item));
@@ -141,16 +160,17 @@ function renderComparison() {
   if (!cart.length) { element('p', '打开厂商详情，把想问价或打样的厂家加入这里。', box); return; }
   const table = element('table', '', box);
   const header = element('tr', '', element('thead', '', table));
-  for (const name of ['厂商', '生产需求', '样品 / 首批', '状态', '操作']) element('th', name, header);
+  for (const name of ['厂商及工艺', '生产需求', '样品 / 首批', '费用与交付', '操作']) element('th', name, header);
   const body = element('tbody', '', table);
   for (const line of cart) {
-    const item = records.find(record => record.id === line.id);
+    const item = line.factory || baseRecords.find(record => record.id === line.id);
     if (!item) continue;
     const row = body.insertRow();
-    for (const value of [item.name, line.brief.product, (line.brief.sampleQty ?? '待定') + ' / ' + (line.brief.batchQty ?? '待定') + ' ' + line.brief.unit, '待联系']) element('td', value, row);
+    for (const value of [item.name + ' · ' + (item.processes.join('、') || item.products[0]), (line.kind || '询价') + ' · ' + line.brief.product, (line.brief.sampleQty ?? '待定') + ' / ' + (line.brief.batchQty ?? '待定') + ' ' + line.brief.unit, '单价、样品费、开模费、运费和交期待询']) element('td', value, row);
     const actions = element('td', '', row);
     const contact = element('a', '联系官网 ↗', actions);
-    contact.href = item.sourceUrl; contact.target = '_blank'; contact.rel = 'noreferrer';
+    if (item.sourceUrl?.startsWith('https://')) contact.href = item.sourceUrl;
+    contact.target = '_blank'; contact.rel = 'noreferrer';
     element('button', '移除', actions).addEventListener('click', () => {
       cart = cart.filter(entry => entry !== line); saveCart(); render();
     });
@@ -200,10 +220,10 @@ function useScenario(index) {
 }
 
 function download() {
-  const blocks = cart.map(({id, brief, request}) => {
-    const item = records.find(record => record.id === id);
+  const blocks = cart.map(({id, brief, request, factory, kind}) => {
+    const item = factory || baseRecords.find(record => record.id === id);
     return [
-    '询价对象：' + item.name, '资料来源：' + item.sourceUrl, '产品：' + brief.product, '目标市场：' + (brief.market || '待定'),
+    '需求类型：' + (kind || '询价'), '询价对象：' + item.name, '资料来源：' + item.sourceUrl, '产品：' + brief.product, '目标市场：' + (brief.market || '待定'),
     '企业原始需求：' + (request || brief.product), '首批：' + (brief.batchQty || '待询') + ' ' + brief.unit, '样机：' + (brief.sampleQty || '待询') + ' ' + brief.unit,
     '交付日期：' + (brief.batchDate || '待商议'), '规格与工艺：' + brief.requirements,
     '请分别确认起订量、样机费、模具费、批量单价、排期和交货条件。',
@@ -249,10 +269,15 @@ function searchDirectory(text) {
 
 async function searchFactories() {
   const text = byId('query').value.trim();
-  if (!text || loading || !records.length) return;
+  if (!text || loading) return;
+  reveal();
+  const previous = lastBrief;
+  const question = pendingQuestion;
   const id = ++revision;
   const status = byId('status');
-  status.textContent = '正在按生产需求检索厂商资料…';
+  status.textContent = '正在理解需求并检索厂商与知乎资料…';
+  byId('clarify').hidden = true;
+  byId('references').hidden = true;
   suggestions = [];
   byId('cards').replaceChildren();
   byId('results-title').textContent = '候选厂商';
@@ -260,7 +285,7 @@ async function searchFactories() {
   let note;
   try {
     const response = await fetch('/api/v1/public/sourcing-assistant/search', {
-      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text}),
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:question ? (question + '；补充：' + text).slice(-2400) : text, previous}),
     });
     if (response.status === 429) note = 'AI 调用繁忙';
     const body = await response.json();
@@ -269,9 +294,21 @@ async function searchFactories() {
   } catch { /* The local catalog also works when the API cannot be reached. */ }
   if (id !== revision) return;
   const live = Boolean(result);
-  result = result || searchDirectory(text);
+  records = [...baseRecords, ...(result?.discovered || [])];
+  result = result || searchDirectory(previous && /^(首批|改成|改为|数量)/.test(text) ? previous.product + ' ' + previous.market + ' 打样' + (previous.sampleQty || '') + previous.unit + ' ' + text : text);
   fillBrief(result.brief);
-  activeRequest = text;
+  activeRequest = text; lastBrief = result.brief;
+  pendingQuestion = result.question || '';
+  if (pendingQuestion) {
+    byId('clarify').textContent = pendingQuestion;
+    byId('clarify').hidden = false;
+  }
+  byId('query').placeholder = pendingQuestion || '继续调整数量或规格，也可以输入新的采购需求';
+  byId('query').value = '';
+  const refs = byId('references').querySelector('div');
+  refs.replaceChildren();
+  for (const ref of result.references || []) sourceLink(refs, ref.title, ref.url);
+  byId('references').hidden = !refs.childElementCount;
   suggestions = result.candidates.filter(row => records.some(item => row.id === item.id));
   render();
   const brief = result.brief;
@@ -279,6 +316,13 @@ async function searchFactories() {
     brief.batchQty && '首批 ' + brief.batchQty + ' ' + brief.unit].filter(Boolean).join(' · ');
   status.textContent = (live ? 'DeepSeek 已分析' : (note || 'AI 暂不可用') + '，已用目录关键词匹配') +
     ' · ' + suggestions.length + ' 家线索' + (summary ? ' · ' + summary : '') + '。';
+  if (result.sources) {
+    status.textContent += result.sources.web === 'unavailable' ? ' 全网检索暂不可用。' : ' 已检索公开网页。';
+    const total = result.references?.length || 0;
+    status.textContent += result.sources.zhihu === 'unavailable' ? ' 知乎检索暂不可用。' :
+      (result.sources.zhihu === 'official' ? ' 知乎站内' : ' 网页索引中的知乎') + '资料 ' + total + ' 条。';
+    if (result.sources.assessment === 'unavailable') status.textContent += ' 本轮新增线索未完成核实。';
+  }
 }
 
 async function start() {
@@ -292,6 +336,7 @@ async function start() {
       if (!response.ok) throw new Error('directory');
       records = (await response.json()).capabilities;
     }
+    baseRecords = [...records];
     for (const [id, name] of Object.entries(roles)) element('option', name, byId('role')).value = id;
     for (const industry of new Set(records.map(item => item.industry))) element('option', industry, byId('industry'));
     scenarios.forEach(([name], index) => {
@@ -300,7 +345,9 @@ async function start() {
     });
     try {
       const saved = JSON.parse(localStorage.getItem(cartKey) || '[]');
-      if (Array.isArray(saved)) cart = saved.filter(line => line && records.some(r => r.id === line.id) && typeof line.brief?.product === 'string');
+      if (Array.isArray(saved)) cart = saved.filter(line => line && typeof line.brief?.product === 'string' &&
+        (records.some(r => r.id === line.id) || (line.factory?.sourceUrl?.startsWith('https://') && Array.isArray(line.factory.products) && Array.isArray(line.factory.processes))));
+      if (cart.length) document.body.classList.add('has-cart');
     } catch { cart = []; }
     suggestions = records.map(item => ({id:item.id, matchedProducts:item.products, matchedProcesses:[], gaps:[]}));
     render();
@@ -318,6 +365,10 @@ form.addEventListener('input', () => {
   byId('status').textContent = '需求已调整，请重新分析。';
 });
 byId('download').addEventListener('click', download);
+document.querySelector('a[href="#basket"]').addEventListener('click', reveal);
+byId('query').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {event.preventDefault(); byId('search').requestSubmit();}
+});
 byId('search').addEventListener('submit', event => { event.preventDefault(); void searchFactories(); });
 byId('query').addEventListener('input', () => {
   revision++;
@@ -325,4 +376,10 @@ byId('query').addEventListener('input', () => {
 });
 byId('detail-close').addEventListener('click', () => byId('detail').close());
 byId('detail-add').addEventListener('click', () => { selectLine(detailItem); byId('detail').close(); });
+byId('sample-add').addEventListener('click', () => {
+  const qty = byId('sample-order');
+  qty.required = true;
+  if (!qty.reportValidity()) return;
+  selectLine(detailItem, Number(qty.value)); byId('detail').close();
+});
 void start();

@@ -28,10 +28,22 @@
     .card .actions button{font-weight:650}.card .inline{font-size:.9rem}.shapes{align-self:center;aspect-ratio:1}.scenarios button{font-size:.82rem}
     dialog{width:min(36rem,calc(100% - 2rem));max-height:85vh;border:2px solid var(--line);background:var(--paper);padding:1.6rem;box-shadow:7px 7px 0 var(--line)}dialog::backdrop{background:#17212383}dialog h2{margin-top:0}.specs{display:grid;grid-template-columns:auto 1fr;gap:.55rem 1rem}.specs dt{font-weight:700}.specs dd{margin:0;overflow-wrap:anywhere}
     @media(max-width:760px){.hero{display:block}.hero .shapes{display:none}nav{gap:.55rem}.hero form{display:grid}.hero button{padding:.55rem}.panel{padding:.9rem}}
+    :root{--blue:#234ac7;--paper:#fffcf6;background:#f6f3eb;color:#171f23}
+    body{min-height:100svh}header{background:transparent;border:0}header>div{min-height:76px}.wordmark{display:inline-flex;align-items:center;gap:.55rem;font-family:"Archivo Black",Arial,sans-serif;font-weight:900}
+    .wordmark:before{content:"";width:1.35rem;height:1.35rem;background:conic-gradient(from 0deg,#ec543a 0 25%,#243e9d 25% 75%,#e0ac23 75%);border-radius:50%}
+    .hero{display:block;border:0;padding:2rem 0;margin:0;background:none}.hero .shapes{display:none}.hero h1{font-weight:800;line-height:1.2;font-size:clamp(2rem,5vw,4.3rem)}.hero form{margin:0;max-width:52rem;border-radius:12px;overflow:hidden;box-shadow:4px 5px 0 #1d2430;background:var(--paper)}
+    .hero textarea{padding:1.25rem;font-size:1rem;min-height:4.6rem}.hero button{border:0}.card{border-top:4px solid #273f9c;border-radius:5px;padding:1.25rem}.card h3{line-height:1.5}.signal{font-size:.86rem;color:#354475}.flag{color:#8d2c19}
+    body.landing .panels,body.landing #basket,body.landing footer,body.landing .scenarios,body.landing nav{display:none}
+    body.landing .hero{min-height:calc(90svh - 76px);display:grid;align-items:center;justify-items:center}
+    body.landing .hero>div:first-child{width:min(100%,52rem);transform:translateY(-4vh)}body.landing .hero h1{text-align:center;margin-bottom:1.65rem}
+    body.landing.has-cart nav{display:flex}body.landing.has-cart nav a:last-child{display:none}
+    .hero form:focus-within{outline:2px solid var(--blue);outline-offset:4px}.hero textarea:focus{outline:none}
+    #references a{display:block;margin:.35rem 0}#status{font-weight:600}#basket td button{margin:.25rem}#clarify{border-left:4px solid #d39d22;padding:.6rem 1rem}
+    @media(max-width:760px){body.landing .hero form{display:flex}.hero form button{font-size:.875rem;padding:.6rem}.hero textarea{padding:.8rem}body.landing .hero h1{text-align:left}}
   </style>
   <script defer src="./selection.js"></script>
 </head>
-<body>
+<body class="landing">
 <header><div><span class="wordmark">OUTSEA</span><nav><a href="#basket">询价清单</a><a href="/?workspace=1">企业工作台</a></nav></div></header>
 <main>
   <section class="hero"><div><h1>你想生产什么？</h1><form id="search"><textarea id="query" required maxlength="2400" rows="2" aria-label="生产需求" placeholder="例如：在德国卖贴牌迷你主机，先做 2 台样机，首批 100 台。"></textarea><button class="primary">AI 搜工厂</button></form><div id="scenarios" class="scenarios" aria-label="试用采购需求"></div></div><div class="shapes" aria-hidden="true"></div></section>
@@ -53,10 +65,10 @@
         <div class="actions"><button type="submit" class="primary">按简报重新匹配</button></div>
       </form>
     </details>
-    <section class="panel"><h2 id="results-title">制造能力目录</h2><p id="status" role="status"></p><div id="cards" class="cards"></div></section>
+    <section class="panel"><h2 id="results-title">匹配方案</h2><p id="status" role="status"></p><p id="clarify" hidden></p><div id="cards" class="cards"></div><details id="references" hidden><summary>知乎选型资料</summary><div></div></details></section>
   </div>
   <section class="panel" id="basket"><h2>询价清单</h2><div id="comparison" class="table-wrap"></div><div class="actions"><button class="primary" id="download" disabled>下载逐厂询价单</button></div></section>
-  <dialog id="detail" aria-labelledby="detail-title"><h2 id="detail-title"></h2><div id="detail-body"></div><div class="actions"><button id="detail-add" class="primary">加入询价清单</button><button id="detail-close">返回目录</button></div></dialog>
+  <dialog id="detail" aria-labelledby="detail-title"><h2 id="detail-title"></h2><div id="detail-body"></div><label>打样数量<input id="sample-order" type="number" min="1" max="10000000" step="1"></label><div class="actions"><button id="detail-add" class="primary">加入询价清单</button><button id="sample-add">生成打样需求</button><button id="detail-close">返回结果</button></div></dialog>
 </main>
 <footer>目录来自企业公开页面。报价、当前排期与可接批量以厂商回复为准。</footer>
 </body>

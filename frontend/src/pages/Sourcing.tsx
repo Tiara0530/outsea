@@ -283,6 +283,9 @@ function InquiryRows({ rows, onReply }: { rows: FactoryInquiry[]; onReply?: (row
           {row.quotes.length > 0 && <details><summary>报价与费用口径（{row.quotes.length} 版）</summary>{[...row.quotes].reverse().map(quote => <div key={quote.revision}>
             <p>第 {quote.revision} 版 · {quote.currency} · {new Date(quote.at).toLocaleString()}</p>
             <p>批量单价 {quote.unitPrice ?? '待询'} / {row.brief.unit} · 样机费用 {quote.sampleFee ?? '待询'} · 模具费 {quote.toolingFee ?? '待询'} · 交期 {quote.leadDays != null ? quote.leadDays + ' 天' : '待询'}</p>
+              {quote.unitPrice != null && row.brief.batchQty != null && <p>首批货款 {quote.currency} {(quote.unitPrice * row.brief.batchQty).toLocaleString(undefined, {maximumFractionDigits: 2})}
+                {quote.sampleFee != null && quote.toolingFee != null && <> · 含本次样机费和模具费 {quote.currency} {(quote.unitPrice * row.brief.batchQty + quote.sampleFee + quote.toolingFee).toLocaleString(undefined, {maximumFractionDigits: 2})}</>}
+                。运费与税费按报价条款确认。</p>}
             <p className="sourcing-text">{quote.terms}</p>
           </div>)}</details>}
           {onReply && <QuoteForm key={row.revision} row={row} onReply={onReply} />}

@@ -50,8 +50,12 @@ def _sources(payload):
 def search_zhihu(q: str = Query(min_length=1, max_length=240), user: User = Depends(get_current_user),
                  settings: Settings = Depends(get_settings)):
     require_buyer(user)
+    return ok(lookup_zhihu(q, settings))
+
+
+def lookup_zhihu(q: str, settings: Settings) -> dict:
     if not settings.zhihu_access_secret:
-        return ok({"status": "unconfigured", "sources": []})
+        return {"status": "unconfigured", "sources": []}
     query = urlencode({"Query": q.strip(), "Count": 4})
     connection = HTTPSConnection("developer.zhihu.com", timeout=6)
     try:
@@ -68,4 +72,4 @@ def search_zhihu(q: str = Query(min_length=1, max_length=240), user: User = Depe
         raise APIError(50001, "知乎检索暂不可用，可重试或到知乎搜索") from exc
     finally:
         connection.close()
-    return ok({"status": "live", "sources": sources})
+    return {"status": "live", "sources": sources}
