@@ -74,7 +74,8 @@ def cited(row, quote):
 
 def discover(brief, query, local, settings, ask):
     status, pages, refs = retrieve(query, brief.product, settings)
-    out = {"sources": status, "records": [], "matches": [], "references": refs, "endorsements": {}}
+    out = {"sources": status, "records": [], "matches": [], "references": refs, "endorsements": {},
+           "pages": [{"title": p["title"], "url": p["url"]} for p in pages]}
     if not pages and not refs:
         return out
     prompt = (
@@ -140,6 +141,8 @@ def discover(brief, query, local, settings, ask):
             if not target or type(idx) is not int or not 0 <= idx < len(refs) or not isinstance(label, str):
                 continue
             if len(label.strip()) < 2 or label.casefold() not in target[1].casefold() or not cited(refs[idx], quote):
+                continue
+            if re.search(r"不推荐|不建议|不值得|避雷|慎选|not recommend|avoid buying", quote, re.I):
                 continue
             if label.casefold() in quote.casefold():
                 out["endorsements"][target[0]] = {"target": label, "quote": quote, "url": refs[idx]["url"]}

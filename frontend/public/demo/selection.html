@@ -65,10 +65,24 @@
         <div class="actions"><button type="submit" class="primary">按简报重新匹配</button></div>
       </form>
     </details>
-    <section class="panel"><h2 id="results-title">匹配方案</h2><p id="status" role="status"></p><p id="clarify" hidden></p><div id="cards" class="cards"></div><details id="references" hidden><summary>知乎选型资料</summary><div></div></details></section>
+    <section class="panel"><h2 id="results-title">匹配方案</h2><p id="status" role="status"></p><p id="clarify" hidden></p><div id="cards" class="cards"></div><details id="references" hidden><summary>知乎选型资料</summary><div></div></details><details id="further-sources" hidden><summary>本次检索的公开网页</summary><div></div></details></section>
   </div>
   <section class="panel" id="basket"><h2>询价清单</h2><div id="comparison" class="table-wrap"></div><div class="actions"><button class="primary" id="download" disabled>下载逐厂询价单</button></div></section>
   <dialog id="detail" aria-labelledby="detail-title"><h2 id="detail-title"></h2><div id="detail-body"></div><label>打样数量<input id="sample-order" type="number" min="1" max="10000000" step="1"></label><div class="actions"><button id="detail-add" class="primary">加入询价清单</button><button id="sample-add">生成打样需求</button><button id="detail-close">返回结果</button></div></dialog>
+  <dialog id="quote-dialog" aria-labelledby="quote-title"><form id="quote-form">
+    <h2 id="quote-title">登记厂商报价</h2><p id="quote-context"></p>
+    <div class="form-grid">
+      <label>币种<input name="currency" required pattern="[A-Za-z]{3}" maxlength="3" placeholder="CNY"></label>
+      <label>批量单价<input type="number" name="price" min="0" step="any"></label>
+      <label>整批样品费用<input type="number" name="sample" min="0" step="any"></label>
+      <label>开模费<input type="number" name="tooling" min="0" step="any"></label>
+      <label>运费<input type="number" name="freight" min="0" step="any"></label>
+      <label>其他费用及税费<input type="number" name="extra" min="0" step="any"></label>
+      <label>交期（天）<input type="number" name="days" min="1" step="1"></label>
+    </div><label>报价来源或沟通记录<textarea name="terms" maxlength="600" required placeholder="例如：厂商邮件日期、报价单号及费用包含范围"></textarea></label>
+    <p>未知费用留空，厂商明确免收的填 0。</p><div class="actions"><button class="primary">保存本版报价</button><button type="button" id="quote-close">取消</button></div>
+    <details id="quote-history" hidden><summary>历史报价</summary><div></div></details>
+  </form></dialog>
 </main>
 <footer>目录来自企业公开页面。报价、当前排期与可接批量以厂商回复为准。</footer>
 </body>

@@ -51,6 +51,7 @@ class ParseInput(BaseModel):
 
 class PublicSearchInput(ParseInput):
     previous: Brief | None = None
+    previousQuestion: ShortText = ""
 
 
 class AnalysisInput(BaseModel):
@@ -210,6 +211,7 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
         result = SearchResult.model_validate(deepseek_json(json.dumps({
             "request": payload.text,
             "previousBrief": payload.previous.model_dump(mode="json") if payload.previous else None,
+            "previousClarification": payload.previousQuestion,
             "directory": [row.model_dump(include={"id", "role", "products", "processes"}) for row in capabilities],
         }, ensure_ascii=False), (
             "Match a business production brief to this directory. Return JSON with brief and matches. "
@@ -223,8 +225,9 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
             "Also return webQuery: a concise English or Chinese search for relevant official product or OEM "
             "manufacturer pages, using public product terms only. Never include personal or customer information. "
             "For a follow-up preserve the previous explicit market, quantities and specifications unless changed; "
-            "for a new topic start a fresh brief. If an ambiguous requirement cannot distinguish between "
-            "whole products and parts, return one specific question in Chinese in question, otherwise omit it."
+            "for an explicitly new project ignore previous context. If there is an actual ambiguity between "
+            "whole products and parts, return one specific question in Chinese. Omit question for an explicitly "
+            "named component or branded/custom finished product. Questions must not block useful search."
         ), settings))
         candidates = []
         seen = set()
@@ -240,7 +243,7 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
                                    "gaps": ["具体规格、打样、起订量与交期待厂商书面确认"]})
         answer = {"mode": "deepseek", "brief": result.brief.model_dump(mode="json"),
                   "question": result.question, "candidates": candidates}
-        if result.question or not result.brief.product:
+        if not result.brief.product:
             return ok(answer)
         selected = [catalog[row["id"]].model_dump(include={"name", "id", "products"}) for row in candidates]
         discovery = discover(result.brief, result.webQuery or result.brief.product + " OEM manufacturer",
@@ -248,9 +251,18 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
         candidates.extend(discovery["matches"])
         for row in candidates:
             row["recommendation"] = discovery["endorsements"].get(row["id"])
-        candidates.sort(key=lambda row: (bool(row.get("conflict")), not row["recommendation"]))
+        minimums = {item["id"]: item["moq"] for item in discovery["records"]}
+        for row in candidates:
+            if row["id"] in catalog:
+                factory = catalog[row["id"]]
+                minimums[row["id"]] = factory.moq if result.brief.unit == factory.unit else None
+            minimum = minimums.get(row["id"])
+            if minimum and result.brief.batchQty:
+                row["conflict"] = result.brief.batchQty < minimum
+                row["minimum"] = minimum
+        candidates.sort(key=lambda row: (bool(row.get("conflict")), not bool(row.get("minimum")), not row["recommendation"]))
         return ok({**answer, "discovered": discovery["records"], "sources": discovery["sources"],
-                   "references": discovery["references"]})
+                   "references": discovery["references"], "searchedPages": discovery["pages"]})
     except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError):
         return ok({"mode": "unavailable"})
 

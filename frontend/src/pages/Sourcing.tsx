@@ -172,6 +172,7 @@ export function SourcingWorkspace({ userId }: { userId: string }) {
   return (
     <section className="card sourcing-workspace">
       <h2>找厂与生产询价</h2>
+      <p><a href="/demo/selection.html#basket">查看本浏览器保存的选厂清单与厂商报价</a></p>
       <label className="sourcing-pick"><input type="checkbox" checked={demoOnly} onChange={e => {
         setDemoOnly(e.target.checked); setAnalysis(null); setIndustry(''); setQuery(''); setRoleFilter('')
       }} /> 使用联调样例厂商（可站内演示询价）</label>

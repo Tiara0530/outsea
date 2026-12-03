@@ -21,6 +21,7 @@ const cartKey = 'outsea:public-inquiry-cart:v1';
 let cart = [];
 let activeRequest = '';
 let detailItem = null;
+let quoteLine = null;
 let loading = false;
 let revision = 0;
 let lastBrief = null;
@@ -73,6 +74,30 @@ function selectLine(item, sample) {
   if (!hasLine(line)) cart.push({...line, factory:item});
   saveCart();
   render();
+}
+
+const costs = ['price', 'sample', 'tooling', 'freight', 'extra'];
+function quoteSummary(line, quote) {
+  const money = n => quote.currency + ' ' + n.toLocaleString('zh-CN', {maximumFractionDigits: 2});
+  const costsKnown = costs.every(key => Number.isFinite(quote[key])) && line.brief.batchQty > 0;
+  const batch = quote.price != null && line.brief.batchQty ? quote.price * line.brief.batchQty : null;
+  return [batch != null ? '货款 ' + money(batch) : '货款待确认',
+    costsKnown ? '同批总额 ' + money(batch + quote.sample + quote.tooling + quote.freight + quote.extra) : '总额待补齐费用',
+    quote.days ? quote.days + ' 天交付' : '交期待确认'].join(' · ');
+}
+
+function editQuote(line) {
+  quoteLine = line;
+  const history = line.quotes || [];
+  const last = history[history.length - 1] || {};
+  const form = byId('quote-form');
+  for (const name of ['currency', ...costs, 'days', 'terms']) form.elements.namedItem(name).value = last[name] ?? '';
+  byId('quote-context').textContent = (line.factory || baseRecords.find(r => r.id === line.id)).name + ' · 首批 ' + (line.brief.batchQty ?? '待定') + ' ' + line.brief.unit;
+  const box = byId('quote-history').querySelector('div');
+  box.replaceChildren();
+  for (const q of history.slice().reverse()) element('p', q.date + ' · ' + quoteSummary(line,q) + ' · ' + q.terms, box);
+  byId('quote-history').hidden = !history.length;
+  byId('quote-dialog').showModal();
 }
 
 function showDetail(item) {
@@ -142,6 +167,7 @@ function render() {
     if (row.gaps.length) element('p', row.gaps.join(' · '), card);
     if (row.recommendation) sourceLink(card, '知乎推荐 · ' + row.recommendation.target, row.recommendation.url);
     if (row.conflict) element('strong', '当前批量与公开起订条件有冲突', card).className = 'flag';
+    else if (row.minimum) element('p', '符合公开起订门槛：' + row.minimum + ' ' + readBrief().unit, card);
     const actions = element('div', '', card);
     actions.className = 'actions';
     element('button', '查看厂商详情', actions).addEventListener('click', () => showDetail(item));
@@ -166,11 +192,13 @@ function renderComparison() {
     const item = line.factory || baseRecords.find(record => record.id === line.id);
     if (!item) continue;
     const row = body.insertRow();
-    for (const value of [item.name + ' · ' + (item.processes.join('、') || item.products[0]), (line.kind || '询价') + ' · ' + line.brief.product, (line.brief.sampleQty ?? '待定') + ' / ' + (line.brief.batchQty ?? '待定') + ' ' + line.brief.unit, '单价、样品费、开模费、运费和交期待询']) element('td', value, row);
+    const latest = line.quotes?.[line.quotes.length - 1];
+    for (const value of [item.name + ' · ' + (item.processes.join('、') || item.products[0]), (line.kind || '询价') + ' · ' + line.brief.product, (line.brief.sampleQty ?? '待定') + ' / ' + (line.brief.batchQty ?? '待定') + ' ' + line.brief.unit, latest ? quoteSummary(line, latest) : '单价、样品费、开模费、运费和交期待询']) element('td', value, row);
     const actions = element('td', '', row);
     const contact = element('a', '联系官网 ↗', actions);
     if (item.sourceUrl?.startsWith('https://')) contact.href = item.sourceUrl;
     contact.target = '_blank'; contact.rel = 'noreferrer';
+    element('button', latest ? '查看与更新报价' : '登记报价', actions).addEventListener('click', () => editQuote(line));
     element('button', '移除', actions).addEventListener('click', () => {
       cart = cart.filter(entry => entry !== line); saveCart(); render();
     });
@@ -278,6 +306,7 @@ async function searchFactories() {
   status.textContent = '正在理解需求并检索厂商与知乎资料…';
   byId('clarify').hidden = true;
   byId('references').hidden = true;
+  byId('further-sources').hidden = true;
   suggestions = [];
   byId('cards').replaceChildren();
   byId('results-title').textContent = '候选厂商';
@@ -285,7 +314,7 @@ async function searchFactories() {
   let note;
   try {
     const response = await fetch('/api/v1/public/sourcing-assistant/search', {
-      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:question ? (question + '；补充：' + text).slice(-2400) : text, previous}),
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, previous, previousQuestion:question}),
     });
     if (response.status === 429) note = 'AI 调用繁忙';
     const body = await response.json();
@@ -309,6 +338,10 @@ async function searchFactories() {
   refs.replaceChildren();
   for (const ref of result.references || []) sourceLink(refs, ref.title, ref.url);
   byId('references').hidden = !refs.childElementCount;
+  const pages = byId('further-sources').querySelector('div');
+  pages.replaceChildren();
+  for (const page of result.searchedPages || []) sourceLink(pages, page.title, page.url);
+  byId('further-sources').hidden = !pages.childElementCount;
   suggestions = result.candidates.filter(row => records.some(item => row.id === item.id));
   render();
   const brief = result.brief;
@@ -351,6 +384,7 @@ async function start() {
     } catch { cart = []; }
     suggestions = records.map(item => ({id:item.id, matchedProducts:item.products, matchedProcesses:[], gaps:[]}));
     render();
+    if (location.hash === '#basket') { reveal(); byId('basket').scrollIntoView(); }
   } catch { byId('status').textContent = '厂商目录暂未加载，请从站点打开此演示并刷新。'; }
   finally { loading = false; }
 }
@@ -365,6 +399,15 @@ form.addEventListener('input', () => {
   byId('status').textContent = '需求已调整，请重新分析。';
 });
 byId('download').addEventListener('click', download);
+byId('quote-close').addEventListener('click', () => byId('quote-dialog').close());
+byId('quote-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const fields = new FormData(event.target);
+  const quote = {currency:fields.get('currency').toUpperCase(), terms:fields.get('terms').trim(),
+    date:new Date().toISOString().slice(0,10)};
+  for (const key of [...costs,'days']) quote[key] = fields.get(key) === '' ? null : Number(fields.get(key));
+  (quoteLine.quotes ||= []).push(quote); saveCart(); byId('quote-dialog').close(); renderComparison();
+});
 document.querySelector('a[href="#basket"]').addEventListener('click', reveal);
 byId('query').addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {event.preventDefault(); byId('search').requestSubmit();}

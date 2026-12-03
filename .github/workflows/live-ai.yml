@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/live-ai.yml']
+    paths: ['.github/workflows/live-ai.yml', 'backend/scripts/live_sourcing_browser.py']
 
 permissions:
   contents: read

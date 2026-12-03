@@ -34,6 +34,7 @@ def exercise(page):
     assert revised["brief"]["market"] == first["brief"]["market"]
     parts = search(page, "我们改成自行组装，只采购主板，沿用之前的市场和批量。")
     assert parts["brief"]["batchQty"] == 20 and parts["brief"].get("role") != "oem"
+    assert parts["sources"]["web"] == "live"
     found = search(page, "新项目：给日本酒店定制壁挂式皂液器，找生产厂家，先做3套样品，首批200套。")
     assert found["brief"]["sampleQty"] == 3 and found["sources"]["web"] == "live"
     leads = found.get("discovered") or []
@@ -48,6 +49,12 @@ def exercise(page):
     with download:
         page.locator("#download").click()
     assert lead["sourceUrl"] in Path(download.value.path()).read_text(encoding="utf-8-sig")
+    page.get_by_role("button", name="登记报价").click()
+    for name, value in {"currency":"CNY", "price":"12", "sample":"30", "tooling":"0", "freight":"50",
+                        "extra":"0", "days":"14", "terms":"浏览器验收使用的样例报价"}.items():
+        page.locator(f'#quote-form [name="{name}"]').fill(value)
+    page.get_by_role("button", name="保存本版报价").click()
+    assert "2,480" in page.locator("#comparison").inner_text()
     page.reload()
     page.locator('a[href="#basket"]').click()
     assert lead["name"] in page.locator("#comparison").inner_text()
