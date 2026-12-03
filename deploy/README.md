@@ -35,6 +35,10 @@ npm run dev                   # http://127.0.0.1:5173
 
 ### 给所有访客开启 AI 找厂
 
+在 Windows 本机验证时，从仓库根目录运行 `python deploy/start-local.py --check-ai`。
+启动器会准备后端依赖、构建前端并在浏览器打开本机页面，随后用德国贴牌主机的
+100 台与 20 台需求分别调用一次模型。服务仅监听本机。
+
 安装后端依赖后，从仓库根目录运行 `python backend/app/sealed_key.py`。
 在终端的隐藏输入提示中粘贴 DeepSeek API Key。工具生成可随代码提交的
 `backend/deepseek.key.enc`，并把解锁文件存到运行者的用户目录

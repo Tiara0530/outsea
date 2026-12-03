@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OUTSEA 企业找厂演示</title>
+  <title>OUTSEA · 制造采购</title>
   <style>
     :root{color:#182123;background:#f3f0e7;font:16px/1.6 "Microsoft YaHei",system-ui,sans-serif;--line:#182123;--blue:#2249e8;--paper:#fffdf6}
     *{box-sizing:border-box} body{margin:0} a{color:#1736b3} button,input,select,textarea{font:inherit} button{cursor:pointer}
@@ -18,36 +18,45 @@
     textarea,input,select{width:100%;min-width:0} input[type=checkbox]{width:auto}
     .table-wrap{overflow:auto} table{border-collapse:collapse;width:100%} th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:.5rem} footer{padding:1.5rem 0;font-size:.875rem}
     @media(max-width:760px){.panels{grid-template-columns:1fr}.hero{grid-template-columns:1fr}.shapes{display:none}}
+    html{scroll-behavior:smooth} body{font-family:"IBM Plex Sans","Microsoft YaHei",system-ui,sans-serif} header{background:var(--paper)} .wordmark{letter-spacing:-.055em;font-size:1.65rem}
+    nav{display:flex;gap:1rem;align-items:center} nav a{font-size:.88rem;text-decoration:none;font-weight:650}
+    .hero{grid-template-columns:1fr 18%;padding:clamp(1.3rem,4vw,3.2rem);margin:1.2rem 0;background:#edece3;border-top:5px solid var(--line)}
+    .hero h1{letter-spacing:-.055em;margin:.3rem 0 1rem}.hero form{display:flex;align-items:stretch;max-width:800px;border:2px solid var(--line);background:white;box-shadow:4px 4px 0 var(--line)}
+    .hero textarea{border:0;background:transparent;resize:vertical;min-height:4.2rem;padding:.85rem}.hero button{flex:none;font-weight:750;padding:0 1.15rem}
+    .panels{display:block}.panel{margin:1rem 0;padding:clamp(1rem,3vw,1.8rem)}.panel>summary{font-weight:700;cursor:pointer}
+    .cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}.card{border-top:4px solid var(--blue);display:flex;flex-direction:column}.card h3{font-size:1.3rem;line-height:1.4}.card .actions{margin-top:auto}
+    .card .actions button{font-weight:650}.card .inline{font-size:.9rem}.shapes{align-self:center;aspect-ratio:1}.scenarios button{font-size:.82rem}
+    dialog{width:min(36rem,calc(100% - 2rem));max-height:85vh;border:2px solid var(--line);background:var(--paper);padding:1.6rem;box-shadow:7px 7px 0 var(--line)}dialog::backdrop{background:#17212383}dialog h2{margin-top:0}.specs{display:grid;grid-template-columns:auto 1fr;gap:.55rem 1rem}.specs dt{font-weight:700}.specs dd{margin:0;overflow-wrap:anywhere}
+    @media(max-width:760px){.hero{display:block}.hero .shapes{display:none}nav{gap:.55rem}.hero form{display:grid}.hero button{padding:.55rem}.panel{padding:.9rem}}
   </style>
   <script defer src="./selection.js"></script>
 </head>
 <body>
-<header><div><span class="wordmark">OUTSEA</span><a href="/">登录采购工作台</a></div></header>
+<header><div><span class="wordmark">OUTSEA</span><nav><a href="#basket">询价清单</a><a href="/?workspace=1">企业工作台</a></nav></div></header>
 <main>
-  <section class="hero"><div><h1>给你的产品找生产伙伴</h1><p>对照公开能力资料、比较候选，并下载逐厂询价草稿。</p></div><div class="shapes" aria-hidden="true"></div></section>
+  <section class="hero"><div><h1>你想生产什么？</h1><form id="search"><textarea id="query" required maxlength="2400" rows="2" aria-label="生产需求" placeholder="例如：在德国卖贴牌迷你主机，先做 2 台样机，首批 100 台。"></textarea><button class="primary">AI 搜工厂</button></form><div id="scenarios" class="scenarios" aria-label="试用采购需求"></div></div><div class="shapes" aria-hidden="true"></div></section>
   <div class="panels">
-    <section class="panel">
-      <h2>生产简报</h2>
-      <div id="scenarios" class="scenarios"></div>
+    <details class="panel">
+      <summary>查看或调整生产简报</summary>
       <form id="brief">
         <div class="form-grid">
           <label>产品<input name="product" maxlength="120" required></label>
           <label>目标市场<input name="market" maxlength="120"></label>
           <label>行业<select name="industry" id="industry"><option value="">全部行业</option></select></label>
-          <label>合作方式<select name="role" id="role"></select></label>
+          <label>合作方式<select name="role" id="role" required><option value="">待确定</option></select></label>
           <label>首批数量<input name="batchQty" type="number" min="1" max="10000000" step="1" required></label>
           <label>单位<input name="unit" maxlength="20" required></label>
           <label>样机数量<input name="sampleQty" type="number" min="1" max="10000000" step="1"></label>
           <label>交付日期<input name="batchDate" type="date"></label>
         </div>
         <label>规格与工艺<textarea name="requirements" rows="3" maxlength="2400"></textarea></label>
-        <div class="actions"><button type="submit" class="primary">用 AI 分析候选厂商</button><button type="button" id="download" disabled>下载询价草稿</button></div>
-        <p id="status" role="status"></p>
+        <div class="actions"><button type="submit" class="primary">按简报重新匹配</button></div>
       </form>
-    </section>
-    <section class="panel"><h2>候选与待确认条件</h2><div id="cards" class="cards"></div></section>
+    </details>
+    <section class="panel"><h2 id="results-title">制造能力目录</h2><p id="status" role="status"></p><div id="cards" class="cards"></div></section>
   </div>
-  <section class="panel" style="margin-top:1rem"><h2>我的备选名单</h2><div id="comparison" class="table-wrap"><p>选中候选后可并排比较。</p></div></section>
+  <section class="panel" id="basket"><h2>询价清单</h2><div id="comparison" class="table-wrap"></div><div class="actions"><button class="primary" id="download" disabled>下载逐厂询价单</button></div></section>
+  <dialog id="detail" aria-labelledby="detail-title"><h2 id="detail-title"></h2><div id="detail-body"></div><div class="actions"><button id="detail-add" class="primary">加入询价清单</button><button id="detail-close">返回目录</button></div></dialog>
 </main>
 <footer>目录来自企业公开页面。报价、当前排期与可接批量以厂商回复为准。</footer>
 </body>

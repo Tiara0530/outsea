@@ -107,3 +107,29 @@ def test_guest_analysis_uses_only_public_records(app, client, monkeypatch):
     sourcing._guest_calls.extend([sourcing.monotonic()] * 11)
     assert client.post(url, json=payload).status_code == 429
     assert client.get("/api/v1/factory-inquiries").json()["code"] == 40101
+
+
+def test_guest_search_grounds_factory_details_in_public_catalog(app, client, monkeypatch):
+    from collections import deque
+    from pydantic import SecretStr
+    import json
+
+    app.state.settings.deepseek_api_key = None
+    url = "/api/v1/public/sourcing-assistant/search"
+    assert client.post(url, json={"text": "德国贴牌主机"}).json()["data"]["mode"] == "unconfigured"
+    app.state.settings.deepseek_api_key = SecretStr("placeholder")
+    monkeypatch.setattr(sourcing, "_guest_calls", deque())
+
+    def reply(text, instructions, settings):
+        request = json.loads(text)["request"]
+        return {"brief": {"product": "迷你主机", "market": "德国", "role": "oem", "sampleQty": 2,
+                          "batchQty": 100 if "100" in request else 20, "unit": "台"},
+                "matches": [{"id": "public-advantech", "evidence": ["工业电脑", "保证最低价"]},
+                            {"id": "invented", "evidence": ["工业电脑"]}]}
+
+    monkeypatch.setattr(sourcing, "deepseek_json", reply)
+    for quantity in (100, 20):
+        data = client.post(url, json={"text": f"德国贴牌迷你主机，打样 2 台，首批 {quantity} 台"}).json()["data"]
+        assert data["mode"] == "deepseek" and data["brief"]["batchQty"] == quantity
+        assert len(data["candidates"]) == 1 and data["candidates"][0]["matchedProducts"] == ["工业电脑"]
+        assert "保证最低价" not in str(data)
