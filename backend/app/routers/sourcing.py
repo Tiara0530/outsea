@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+from collections import deque
 from datetime import date
 from http.client import HTTPException, HTTPSConnection
+from threading import Lock
+from time import monotonic
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -16,10 +19,12 @@ from sqlalchemy.orm import Session
 from ..config import Settings
 from ..deps import get_current_user, get_db, get_settings, require_buyer, require_supplier
 from ..envelope import APIError, ok
-from ..factory_catalog import Role, directory
+from ..factory_catalog import Role, directory, public_catalog
 from ..models import FactoryInquiry, FactoryProject, User, utcnow
 
 router = APIRouter(tags=["sourcing"])
+_guest_calls: deque[float] = deque()
+_guest_lock = Lock()
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2400)]
 Quantity = Annotated[int, Field(ge=1, le=10_000_000)]
@@ -157,12 +162,30 @@ def shortlist(brief: Brief, candidates: list[dict], industry: str) -> list[dict]
 def analyze(payload: AnalysisInput, db: Session = Depends(get_db), user: User = Depends(get_current_user),
             settings: Settings = Depends(get_settings)):
     require_buyer(user)
+    records = [item for item, _ in directory(db, settings) if item["demo"] == payload.demo]
+    return analyze_catalog(payload, records, settings)
+
+
+@router.post("/public/sourcing-assistant/analyze")
+def analyze_public(payload: AnalysisInput, settings: Settings = Depends(get_settings)):
+    records = [item.model_dump(mode="json", exclude={"account"}) for item in public_catalog(settings).capabilities]
+    return analyze_catalog(payload, records, settings, guest=True)
+
+
+def analyze_catalog(payload: AnalysisInput, records: list[dict], settings: Settings, *, guest: bool = False):
     if not payload.brief.product or not payload.brief.role:
         raise APIError(40001, "先填写产品和合作方式")
-    records = [item for item, _ in directory(db, settings) if item["demo"] == payload.demo]
     results = shortlist(payload.brief, records, payload.industry)
     if not (payload.useAI and settings.deepseek_api_key and results):
         return ok({"mode": "rules", "candidates": results})
+    if guest:
+        with _guest_lock:
+            now = monotonic()
+            while _guest_calls and _guest_calls[0] <= now - 60:
+                _guest_calls.popleft()
+            if len(_guest_calls) >= 12:
+                raise APIError(42901, "体验人数较多，请一分钟后再试", http_status=429)
+            _guest_calls.append(now)
     by_id = {row["id"]: row for row in results}
     try:
         output = deepseek_json(json.dumps({"brief": payload.brief.model_dump(mode="json"),

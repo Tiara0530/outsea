@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from ..deps import get_db
+from ..config import Settings
+from ..deps import get_db, get_settings
 from ..envelope import ok
 from ..models import Connection, Demand, Supply, User
 
@@ -14,7 +15,7 @@ router = APIRouter(tags=["health"])
 
 
 @router.get("/health")
-def health(db: Session = Depends(get_db)):
+def health(db: Session = Depends(get_db), settings: Settings = Depends(get_settings)):
     db.execute(text("SELECT 1"))
 
     def count(model) -> int:
@@ -27,6 +28,6 @@ def health(db: Session = Depends(get_db)):
             "supplies": count(Supply),
             "users": count(User),
             "connections": count(Connection),
-            "dependencies": {"database": "up", "llm": "disabled"},
+            "dependencies": {"database": "up", "llm": "configured" if settings.deepseek_api_key else "disabled"},
         }
     )

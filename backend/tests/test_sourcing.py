@@ -89,3 +89,21 @@ def test_analysis_verifies_candidate_ids_and_falls_back(app, buyer, monkeypatch)
     result = buyer.post(url, json=body).json()["data"]
     assert result["mode"] == "deepseek"
     assert [item["id"] for item in result["candidates"]] == ["public-digikey", "public-mouser"]
+
+
+def test_guest_analysis_uses_only_public_records(app, client, monkeypatch):
+    from collections import deque
+    from pydantic import SecretStr
+
+    app.state.settings.deepseek_api_key = SecretStr("private-placeholder")
+    monkeypatch.setattr(sourcing, "_guest_calls", deque())
+    monkeypatch.setattr(sourcing, "deepseek_json", lambda *args: {"order": ["public-digikey", "public-mouser"]})
+    payload = {"brief": {"product": "CPU", "role": "distributor"}, "useAI": True, "demo": True}
+    url = "/api/v1/public/sourcing-assistant/analyze"
+    response = client.post(url, json=payload)
+    assert response.json()["data"]["mode"] == "deepseek"
+    assert [row["id"] for row in response.json()["data"]["candidates"]] == ["public-digikey", "public-mouser"]
+    assert "private-placeholder" not in response.text
+    sourcing._guest_calls.extend([sourcing.monotonic()] * 11)
+    assert client.post(url, json=payload).status_code == 429
+    assert client.get("/api/v1/factory-inquiries").json()["code"] == 40101

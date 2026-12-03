@@ -104,7 +104,7 @@ function renderComparison() {
   }
 }
 
-async function analyze() {
+async function analyze(useAI) {
   const id = ++revision;
   const brief = readBrief();
   const industry = byId('industry').value;
@@ -112,15 +112,19 @@ async function analyze() {
   suggestions = analyzeRules(records, brief, industry);
   render();
   byId('status').textContent = '已按公开资料和合作方式筛选。';
-  if (!form.elements.namedItem('useAI').checked || !suggestions.length) return;
+  if (!useAI || !suggestions.length) return;
   byId('status').textContent = '正在请求 DeepSeek 排序…';
   try {
-    const response = await fetch('/api/v1/sourcing-assistant/analyze', {
+    const response = await fetch('/api/v1/public/sourcing-assistant/analyze', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ brief, industry, demo: false, useAI: true }),
     });
     const result = await response.json();
     if (id !== revision) return;
+    if (response.status === 429) {
+      byId('status').textContent = '体验人数较多，请一分钟后再试。当前显示目录筛选结果。';
+      return;
+    }
     if (result.code !== 0 || result.data.mode !== 'deepseek') throw new Error('fallback');
     const onPage = new Map(suggestions.map(row => [row.id, row]));
     const ordered = result.data.candidates.filter(row => onPage.has(row.id));
@@ -138,7 +142,7 @@ function useScenario(index) {
     form.elements.namedItem(name).value = values[name] ?? '';
   }
   byId('scenarios').querySelectorAll('button').forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
-  void analyze();
+  void analyze(false);
 }
 
 function download() {
@@ -179,9 +183,8 @@ async function start() {
   finally { loading = false; }
 }
 
-form.addEventListener('submit', event => { event.preventDefault(); if (!loading && records.length) void analyze(); });
-form.addEventListener('input', event => {
-  if (event.target.name === 'useAI') return;
+form.addEventListener('submit', event => { event.preventDefault(); if (!loading && records.length) void analyze(true); });
+form.addEventListener('input', () => {
   revision += 1;
   chosen.clear();
   suggestions = [];

@@ -33,6 +33,20 @@ npm run dev                   # http://127.0.0.1:5173
 
 ## 二、容器一键部署
 
+### 给所有访客开启 AI 找厂
+
+安装后端依赖后，从仓库根目录运行 `python backend/app/sealed_key.py`。
+在终端的隐藏输入提示中粘贴 DeepSeek API Key。工具生成可随代码提交的
+`backend/deepseek.key.enc`，并把解锁文件存到运行者的用户目录
+`~/.outsea/deepseek.unlock`。本机以同一用户重启后端即可读取。
+把解锁文件保存在仓库外；迁移服务器或更换电脑时需要用到它。
+
+部署时让镜像包含上述密文，在部署平台的后端 Secrets 中添加
+`OUTSEA_DEEPSEEK_UNLOCK_KEY`，值为解锁文件的完整内容，随后重新部署。
+已有 `OUTSEA_DEEPSEEK_API_KEY` 的服务会优先使用直接配置的 API Key。
+打开部署网址的 `/demo/selection.html`，点击「用 AI 分析候选厂商」即可免登录试用。
+成功时会显示 DeepSeek 已调整候选顺序。访客接口只使用公开目录，每个服务进程每分钟最多发起 12 次访客模型调用。
+
 ```bash
 # 仓库根目录执行
 docker compose -f deploy/docker-compose.yml up -d --build

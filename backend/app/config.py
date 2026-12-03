@@ -7,6 +7,8 @@ from pathlib import Path
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .sealed_key import read_project_token
+
 BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
 PROJECT_DIR = BASE_DIR.parent
 
@@ -49,6 +51,7 @@ class Settings(BaseSettings):
 
     zhihu_access_secret: SecretStr | None = None
     deepseek_api_key: SecretStr | None = None
+    deepseek_unlock_key: SecretStr | None = None
     deepseek_model: str = "deepseek-flash"
     factory_catalog_path: Path | None = None
 
@@ -56,4 +59,10 @@ class Settings(BaseSettings):
 
 
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    if not settings.deepseek_api_key:
+        unlock = settings.deepseek_unlock_key
+        token = read_project_token(unlock.get_secret_value() if unlock else None)
+        if token:
+            settings.deepseek_api_key = SecretStr(token)
+    return settings
