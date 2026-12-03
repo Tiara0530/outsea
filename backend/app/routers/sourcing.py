@@ -201,6 +201,17 @@ class SearchResult(BaseModel):
     question: ShortText = ""
 
 
+def retain_requested_terms(brief: Brief, previous: Brief | None, text: str) -> Brief:
+    if previous is None or not re.search("沿用|保持|不变|不改|照旧|跟之前一样", text):
+        return brief
+    updates = {}
+    if previous.batchQty and re.search("批量|首批|数量", text) and not re.search(r"\d+\s*(台|套|件|个|片)", text):
+        updates.update(batchQty=previous.batchQty)
+    if previous.market and "市场" in text and not re.search("市场(?:改|换|调整)|销往|面向", text):
+        updates["market"] = previous.market
+    return brief.model_copy(update=updates)
+
+
 def read_search_result(raw: dict) -> SearchResult:
     # Model output may encode an unknown field as null or supply extra descriptive fields.
     brief = raw.get("brief")
@@ -262,12 +273,15 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
             "whole products and parts, return one specific question in Chinese. Omit question for an explicitly "
             "named component or branded/custom finished product. Questions must not block useful search."
         ), settings))
+        result.brief = retain_requested_terms(result.brief, payload.previous, payload.text)
         edit_quantity = re.fullmatch(r"\s*(?:只)?(?:把)?首批(?:数量)?(?:改为|改成|调整为|降到|减到)\s*(\d+)\s*(台|套|件|个|片)[，,。\s]*(?:其余不变|其他不变)?[。\s]*", payload.text)
         if payload.previous and edit_quantity and 1 <= int(edit_quantity[1]) <= 10_000_000:
             result.brief = payload.previous.model_copy(update={"batchQty": int(edit_quantity[1]), "unit": edit_quantity[2]})
             result.question = ""
         if ("贴牌" in payload.text or "贴牌" in result.brief.product) and re.search("整机|主机|电脑", result.brief.product):
             result.brief.role = "oem"
+        if result.brief.role == "oem" and "主板" in result.brief.product and re.search("只采购|只找|自行组装", payload.text):
+            result.brief.role = None
         candidates = []
         seen = set()
         for match in result.matches:

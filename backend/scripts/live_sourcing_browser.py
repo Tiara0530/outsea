@@ -35,7 +35,8 @@ def exercise(page):
     assert revised["brief"]["batchQty"] == 20 and revised["brief"]["sampleQty"] == 2
     assert revised["brief"]["market"] == first["brief"]["market"]
     parts = search(page, "我们改成自行组装，只采购主板，沿用之前的市场和批量。")
-    assert parts["brief"]["batchQty"] == 20 and parts["brief"].get("role") != "oem"
+    assert (parts["brief"]["batchQty"], parts["brief"]["market"]) == (20, revised["brief"]["market"])
+    assert parts["brief"].get("role") != "oem"
     assert parts["sources"]["web"] == "live"
     found = search(page, "新项目：给日本酒店定制壁挂式皂液器，找生产厂家，先做3套样品，首批200套。")
     assert found["brief"]["sampleQty"] == 3 and found["sources"]["web"] == "live"

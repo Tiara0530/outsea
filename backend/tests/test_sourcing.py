@@ -159,3 +159,10 @@ def test_model_brief_keeps_requirements_returned_as_a_list():
                                                    "sampleDate":"待定"}, "matches":[]})
     assert parsed.brief.requirements == "贴牌；静音"
     assert parsed.brief.batchQty == 20 and parsed.brief.sampleDate is None
+
+
+def test_parts_pivot_keeps_confirmed_market_and_batch():
+    previous = sourcing.Brief(product="迷你主机", batchQty=20, market="德国")
+    inferred = sourcing.Brief(product="主板", batchQty=100, market="美国")
+    revised = sourcing.retain_requested_terms(inferred, previous, "只采购主板，沿用之前的市场和批量")
+    assert (revised.product, revised.batchQty, revised.market) == ("主板", 20, "德国")
