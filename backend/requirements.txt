@@ -1,6 +1,8 @@
 # requirements（正式版后端）—— 固定版本，保证本地 / CI / Docker 一致
 # 安装：python -m pip install -r requirements.txt
 fastapi==0.165.0
+# FastAPI 0.165.0 passes positional arguments to get_logger; OTel 1.46 makes them keyword-only.
+opentelemetry-api==1.45.3
 uvicorn==0.55.0
 sqlalchemy==2.1.9
 pydantic==2.14.4
