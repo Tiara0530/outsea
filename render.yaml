@@ -4,6 +4,7 @@ services:
     runtime: docker
     plan: free
     branch: main
+    autoDeployTrigger: commit
     dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     healthCheckPath: /api/v1/health

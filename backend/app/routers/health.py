@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
@@ -24,6 +26,7 @@ def health(db: Session = Depends(get_db), settings: Settings = Depends(get_setti
     return ok(
         {
             "status": "up",
+            "commit": os.environ.get("RENDER_GIT_COMMIT"),
             "demands": count(Demand),
             "supplies": count(Supply),
             "users": count(User),

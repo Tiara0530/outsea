@@ -1,5 +1,7 @@
 """Exercise the guest procurement flow against a local server or the public demo."""
 import argparse
+import hashlib
+import os
 import json
 from pathlib import Path
 import subprocess
@@ -106,12 +108,54 @@ def check_recommendation_ui(browser, base_url):
         page.close()
 
 
+def check_registration(browser, base_url):
+    page = browser.new_page()
+    try:
+        page.goto(base_url + "/?workspace=1")
+        page.get_by_role("button", name="注册账号", exact=True).click()
+        page.get_by_role("heading", name="注册新账号").wait_for()
+        assert page.get_by_role("button", name="注册并进入").is_visible()
+    finally:
+        page.close()
+
+
+def verify_release(base_url, commit, dist, timeout=600):
+    index = dist / "index.html"
+    assets = list((dist / "assets").glob("*.js"))
+    if not index.is_file() or not assets:
+        raise RuntimeError("Build frontend/dist before checking deployment")
+    files = {p.relative_to(dist).as_posix(): hashlib.sha256(p.read_bytes()).digest()
+             for p in dist.rglob("*") if p.is_file()}
+    deadline = time.monotonic() + timeout
+    last_error = "no response"
+    while time.monotonic() < deadline:
+        try:
+            suffix = f"?verify={commit}-{time.time_ns()}"
+            with urlopen(base_url + "/api/v1/health" + suffix, timeout=15) as r:
+                deployed = json.load(r)["data"].get("commit")
+            if deployed != commit:
+                raise ValueError(f"expected commit {commit}, deployed {deployed}")
+            for path, digest in files.items():
+                with urlopen(f"{base_url}/{path}{suffix}", timeout=15) as r:
+                    if hashlib.sha256(r.read()).digest() != digest:
+                        raise ValueError(f"asset differs: {path}")
+            print(f"Verified deployed commit {commit} and {len(files)} frontend files", flush=True)
+            return
+        except (OSError, ValueError, KeyError) as exc:
+            if str(exc) != last_error:
+                print(exc, flush=True)
+            last_error = str(exc)
+            time.sleep(8)
+    raise RuntimeError(f"Public deployment did not match: {last_error}")
+
+
 def run_browser(base_url):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome")
         try:
+            check_registration(browser, base_url)
             check_recommendation_ui(browser, base_url)
             exercise(browser.new_page(accept_downloads=True), base_url)
         finally:
@@ -140,16 +184,7 @@ if __name__ == "__main__":
     if parser.parse_args().render:
         public_url = "https://outsea-sourcing-demo.onrender.com"
         wait_for_health(public_url, 300)
-        # Render may still be rolling out while Actions starts.
-        deadline = time.monotonic() + 480
-        while time.monotonic() < deadline:
-            try:
-                with urlopen(public_url + "/demo/selection.js", timeout=15) as response:
-                    if b'await directoryReady' in response.read():
-                        break
-            except OSError:
-                pass
-            time.sleep(8)
+        verify_release(public_url, os.environ["GITHUB_SHA"], Path(__file__).resolve().parents[2] / "frontend/dist")
         run_browser(public_url)
         sys.exit(0)
     local_url = "http://127.0.0.1:8000"
