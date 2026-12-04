@@ -1,0 +1,39 @@
+from app.catalog_prices import collect_prices
+
+
+def test_public_bulk_price_keeps_price_tiers_and_supplier_ownership():
+    listing = {"title": "Acme wall dispenser wholesale", "url": "https://acme.example/ax42",
+               "excerpt": "Acme AX42 500 ml ABS. 100-499 Pieces US$5.00. 500+ Pieces US$4.25."}
+    other_seller = {**listing, "url": "https://other.example/ax42"}
+    local = [{"id": "acme", "sourceUrl": "https://www.acme.example/about"}]
+    spec = "AX42 500 ml ABS"
+    rows = [
+        {"id": "acme", "page": 0, "spec": spec, "quote": "100-499 Pieces US$5.00", "exactSpec": True},
+        {"id": "acme", "page": 0, "spec": spec, "quote": "500+ Pieces US$4.25", "exactSpec": True},
+        {"id": "acme", "page": 1, "spec": spec, "quote": "500+ Pieces US$4.25"},
+        {"id": "acme", "page": 0, "spec": spec, "quote": "500+ Pieces US$0.01"},
+    ]
+    supplier, market = collect_prices([listing, other_seller], rows, local, {})
+    assert [(p["low"], p["minQty"], p["maxQty"]) for p in supplier["acme"]] == [(5.0, 100, 499), (4.25, 500, None)]
+    assert [p["url"] for p in market] == [other_seller["url"]]
+
+
+def test_price_evidence_handles_distributor_tables_and_excludes_non_unit_prices():
+    page = {"title": "ACME LM358P DIP-8", "url": "https://acme.example/lm358p",
+            "excerpt": "All prices are in USD. Quantity | Unit Price | Ext Price. "
+                       "100 | $0.17680 | $17.68. Sample price US$8.00 per piece. "
+                       "Shipping fee US$25.00 per piece. US$300 per carton."}
+    entries = [{"page": 0, "spec": "LM358P DIP-8", "quote": quote} for quote in (
+        "100 | $0.17680 | $17.68", "Sample price US$8.00 per piece",
+        "Shipping fee US$25.00 per piece", "US$300 per carton")]
+    _, prices = collect_prices([page], entries, [], {})
+    assert [(p["currency"], p["low"], p["minQty"], p["maxQty"]) for p in prices] == [("USD", 0.1768, 100, 100)]
+
+
+def test_moq_is_not_a_price_tier():
+    page = {"title": "批发产品 AX42", "url": "https://acme.example/ax42",
+            "excerpt": "AX42 标准款。单价 4.5–5 元/件，起订量 100 件。"}
+    _, prices = collect_prices([page], [
+        {"page": 0, "spec": "AX42 标准款", "quote": "单价 4.5–5 元/件，起订量 100 件"}
+    ], [], {})
+    assert [(p["currency"], p["low"], p["high"], p["minQty"]) for p in prices] == [("CNY", 4.5, 5, None)]

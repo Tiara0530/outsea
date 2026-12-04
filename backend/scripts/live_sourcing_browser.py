@@ -23,6 +23,8 @@ def search(page, text, *, simulated=False):
     print("模拟响应" if simulated else "真实搜索", data["brief"].get("product"), data["brief"].get("batchQty"),
           data.get("sources"), "知乎文章数", len(data.get("references", [])), "有明确推荐",
           sum(bool(r.get("recommendation")) for r in data["candidates"]),
+          "厂商公开价格档", sum(len(r.get("unitPrices", [])) for r in data["candidates"]),
+          "公开市场价格样本", len(data.get("marketPrices", [])),
           "公开候选", [r["id"] for r in data["candidates"]], flush=True)
     return data
 
@@ -80,6 +82,13 @@ def exercise(page, base_url):
     assert lead["name"] in page.locator("#comparison").inner_text()
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    priced = search(page, "新项目：采购 100 件德州仪器 LM358P 运算放大器，PDIP-8 封装，只找企业批发并核对数量档单价。")
+    supplier_prices = sum(len(row.get("unitPrices", [])) for row in priced["candidates"])
+    if supplier_prices:
+        assert page.locator("#cards .unit-price a").first.is_visible()
+    if priced.get("marketPrices"):
+        page.locator("#market-prices summary").click()
+        assert page.locator("#market-prices .unit-price a").first.is_visible()
     print("浏览器通过：搜索、修改数量、切换部件、查证新来源、打样、导出、刷新恢复及窄屏。")
 
 
@@ -92,7 +101,10 @@ def check_recommendation_ui(browser, base_url):
             quantity = 20 if "20" in route.request.post_data_json["text"] else 100
             conflict = quantity < 50
             row = {"id": "public-advantech", "matchedProducts": ["工业电脑"], "matchedProcesses": [],
-                   "minimum": 50, "conflict": conflict, "gaps": []}
+                   "minimum": 50, "conflict": conflict, "gaps": [], "unitPrices": [{
+                       "currency": "USD", "low": 84.25, "high": 88, "unit": "unit", "minQty": 50, "maxQty": 200,
+                       "spec": "测试工业电脑", "evidence": "50–200 units USD 84.25–88", "exactSpec": True,
+                       "url": "https://example.test/factory-price"}]}
             if not conflict:
                 row["firstChoice"] = "测试资料：公开起订量 50 台"
             else:
@@ -104,10 +116,13 @@ def check_recommendation_ui(browser, base_url):
         page.route("**/public/sourcing-assistant/search", answer)
         search(page, "首批100台", simulated=True)
         assert page.locator(".first-choice").count() == 1
+        assert "参考货款 USD 8,425–USD 8,800" in page.locator("#cards .unit-price").inner_text()
         search(page, "改为20台", simulated=True)
         assert not page.locator(".first-choice").count()
         assert page.get_by_text("AI 建议先询价", exact=True).is_visible()
         assert "撤下" in page.locator("#decision").inner_text()
+        assert "与本单数量档或单位不同" in page.locator("#cards article").first.inner_text()
+        assert "参考货款" not in page.locator("#cards").inner_text()
         assert not page.locator("#references").is_visible()
         page.locator("#previous-search").click()
         assert "100" in page.locator("#terms").inner_text()
@@ -120,7 +135,9 @@ def check_recommendation_ui(browser, base_url):
         assert page.locator('a[href="#basket"]').is_visible()
         page.locator('a[href="#basket"]').click()
         assert "Advantech" in page.locator("#comparison").inner_text()
-        print("固定样例通过：红标随订单撤下、回退恢复推荐、返回首页保留询价清单。", flush=True)
+        assert "参考 USD 8,425–USD 8,800" in page.locator("#comparison").inner_text()
+        assert page.locator('#comparison a[href="https://example.test/factory-price"]').is_visible()
+        print("固定样例通过：单价与数量档匹配、跨档不估货款、回退恢复报价参考、询价清单保留价格来源。", flush=True)
     finally:
         page.close()
 

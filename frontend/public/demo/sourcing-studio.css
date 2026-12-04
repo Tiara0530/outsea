@@ -31,6 +31,27 @@
   overflow-wrap: anywhere;
 }
 #cards article > a { overflow-wrap: anywhere; }
+.unit-price {
+  display: grid;
+  gap: .2rem;
+  margin: .25rem 0 .65rem;
+  padding: .6rem .75rem;
+  border-left: 3px solid #648278;
+  background: #edf1e8;
+  overflow-wrap: anywhere;
+}
+.unit-price strong { color: #174d45; font-variant-numeric: tabular-nums; }
+.unit-price a { font-size: .8rem; }
+.unit-price blockquote { margin: .3rem 0; }
+#market-prices { margin: .7rem 0; }
+#market-prices > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .65rem;
+}
+.price-comparison { min-width: 64rem; }
+.price-comparison td > small { display: block; }
+.price-comparison .unit-price { margin: 0; }
 :root{--line:#263532;--blue:#194e48;--paper:#fffdf7;background:#f4f1e8;color:#20322e}
 header{border-bottom:1px solid #ccd0c4}.wordmark:before{background:conic-gradient(#dd5a34 25%,#234c45 0 75%,#ddb045 0)}
 body.landing .hero{position:relative;isolation:isolate;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:start}

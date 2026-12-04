@@ -337,7 +337,8 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
                   "question": result.question, "candidates": candidates}
         if not result.brief.product:
             return ok(answer)
-        selected = [catalog[row["id"]].model_dump(include={"name", "id", "products"}) for row in candidates]
+        selected = [catalog[row["id"]].model_dump(mode="json", include={"name", "id", "products", "sourceUrl"})
+                    for row in candidates]
         discovery = discover(result.brief, result.webQuery or result.brief.product + " OEM manufacturer",
                              selected, settings, deepseek_json)
         if not candidates and not discovery["matches"] and discovery["sources"]["web"] == "live":
@@ -350,6 +351,7 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
         candidates.extend(discovery["matches"])
         for row in candidates:
             row["recommendation"] = discovery["endorsements"].get(row["id"])
+            row["unitPrices"] = discovery["supplierPrices"].get(row["id"], [])
         minimums = {item["id"]: item["moq"] for item in discovery["records"]}
         for row in candidates:
             if row["id"] in catalog:
@@ -367,7 +369,8 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
                                   f"{product}有哪些必须满足的规格？可以给出用途、材质或参考型号，我会沿用本单市场和数量继续查。")
         mark_first_choice(candidates, result.brief, discovery["records"])
         return ok({**answer, "discovered": discovery["records"], "sources": discovery["sources"],
-                   "references": discovery["references"], "searchedPages": discovery["pages"]})
+                   "references": discovery["references"], "searchedPages": discovery["pages"],
+                   "marketPrices": discovery["marketPrices"]})
     except ValidationError as exc:
         # Only include field names and error codes, never input text or credentials.
         return ok({"mode": "unavailable", "reason": [{"field": e["loc"], "error": e["type"]}

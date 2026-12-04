@@ -29,6 +29,7 @@ let pendingQuestion = '';
 let baseRecords = [];
 let references = [];
 let searchedPages = [];
+let marketPrices = [];
 const steps = [];
 const landingPlaceholder = byId('query').placeholder;
 const reveal = () => document.body.classList.remove('landing');
@@ -113,6 +114,11 @@ function renderSources() {
   sources.replaceChildren();
   for (const page of searchedPages) sourceLink(sources, page.title, page.url);
   pages.hidden = !sources.childElementCount;
+  const market = byId('market-prices');
+  const marketList = market.querySelector('div');
+  marketList.replaceChildren();
+  for (const price of marketPrices) renderPrice(marketList, [price], lastBrief, {market:true});
+  market.hidden = !marketList.childElementCount;
 }
 
 function updateNavigation() {
@@ -121,7 +127,7 @@ function updateNavigation() {
 
 function rememberStep(previousBrief, replace = false) {
   const step = {lastBrief, previousBrief, industry:byId('industry').value, records, suggestions, references,
-    searchedPages, pendingQuestion, activeRequest, status:byId('status').textContent,
+    searchedPages, marketPrices, pendingQuestion, activeRequest, status:byId('status').textContent,
     decision:byId('decision').textContent, placeholder:byId('query').placeholder};
   if (replace) steps[steps.length - 1] = step;
   else steps.push(step);
@@ -152,7 +158,7 @@ function navigateSearch(home) {
   query.value = '';
   byId('scenarios').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', 'false'));
   if (step) {
-    ({lastBrief, records, suggestions, references, searchedPages, pendingQuestion, activeRequest} = step);
+    ({lastBrief, records, suggestions, references, searchedPages, marketPrices, pendingQuestion, activeRequest} = step);
     fillBrief({...lastBrief, industry:step.industry});
     taskSummary(lastBrief, step.previousBrief);
     byId('decision').textContent = step.decision;
@@ -164,6 +170,7 @@ function navigateSearch(home) {
     suggestions = [];
     references = [];
     searchedPages = [];
+    marketPrices = [];
     pendingQuestion = '';
     activeRequest = '';
     form.reset();
@@ -202,21 +209,77 @@ function saveCart() {
 function selectLine(item, sample) {
   const line = currentLine(item);
   if (sample) { line.kind = '打样'; line.brief.sampleQty = sample; }
-  if (!hasLine(line)) cart.push({...line, factory:item, question:inquiryQuestion(item, line.brief, suggestions.find(r => r.id === item.id))});
+  const match = suggestions.find(row => row.id === item.id);
+  if (!hasLine(line)) cart.push({...line, factory:item, unitPrices:match?.unitPrices, priceConflict:match?.conflict,
+    question:inquiryQuestion(item, line.brief, match)});
   saveCart();
   render();
 }
 
 const costs = ['price', 'sample', 'tooling', 'freight', 'extra'];
+const unitTypes = {件:'piece', 个:'piece', 片:'piece', 台:'unit', 套:'set', 块:'board'};
+const priceUnits = {piece:'件', unit:'台', set:'套', board:'块'};
+
+function money(currency, value, digits = 2) {
+  return currency + ' ' + value.toLocaleString('zh-CN', {maximumFractionDigits:digits});
+}
+
+function formatRange(price, quantity = 1, digits = 6) {
+  const low = money(price.currency, price.low * quantity, digits);
+  return price.low === price.high ? low : low + '–' + money(price.currency, price.high * quantity, digits);
+}
+
+function matchingTier(price, brief) {
+  return brief?.batchQty > 0 && price.minQty > 0 && unitTypes[brief.unit] === price.unit
+    && brief.batchQty >= price.minQty && (price.maxQty == null || brief.batchQty <= price.maxQty);
+}
+
+function renderPrice(parent, prices, brief, {market = false, conflict = false, compact = false} = {}) {
+  const options = (prices || []).filter(price => price && priceUnits[price.unit]
+    && Number.isFinite(price.low) && Number.isFinite(price.high));
+  if (!options.length) {
+    element('p', '参考单价待询', parent).className = 'signal';
+    return;
+  }
+  const price = options.find(p => matchingTier(p, brief) && p.exactSpec)
+    || options.find(p => matchingTier(p, brief)) || options[0];
+  const applies = !market && !conflict && price.exactSpec && matchingTier(price, brief);
+  const unit = matchingTier(price, brief) ? brief.unit : priceUnits[price.unit];
+  const block = element('div', '', parent);
+  block.className = 'unit-price';
+  element('small', market ? '批发市场样本' : '厂商公开参考单价', block);
+  element('strong', formatRange(price) + ' / ' + unit, block);
+  const tier = price.minQty == null ? '数量档未公开' : price.maxQty === price.minQty ? price.minQty + ' ' + unit
+    : price.maxQty == null ? price.minQty + ' ' + unit + '起' : price.minQty + '–' + price.maxQty + ' ' + unit;
+  const context = [tier];
+  if (!price.exactSpec || market) context.push('按原文规格参考');
+  if (price.minQty && brief?.batchQty && !matchingTier(price, brief)) context.push('与本单数量档或单位不同');
+  element('small', context.join(' · '), block);
+  const subtotal = applies ? formatRange(price, brief.batchQty, 2) : null;
+  if (subtotal && !compact) element('small', '参考货款 ' + subtotal + ' · 其他费用待询', block);
+  if (!compact) {
+    element('small', price.spec, block);
+    const evidence = element('details', '', block);
+    element('summary', '价格原文', evidence);
+    element('blockquote', price.evidence, evidence);
+  }
+  sourceLink(block, '价格来源 ↗' + (price.checkedAt ? ' · ' + price.checkedAt + ' 检索' : ''), price.url);
+  return subtotal;
+}
+
 function quoteSummary(line, quote) {
-  const money = n => quote.currency + ' ' + n.toLocaleString('zh-CN', {maximumFractionDigits: 2});
-  const costsKnown = costs.every(key => Number.isFinite(quote[key])) && line.brief.batchQty > 0;
-  const batch = quote.price != null && line.brief.batchQty ? quote.price * line.brief.batchQty : null;
-  return [batch != null ? '货款 ' + money(batch) : '货款待确认',
-    costsKnown ? '同批总额 ' + money(batch + quote.sample + quote.tooling + quote.freight + quote.extra) : '总额待补齐费用',
+  const {batch, total} = quoteAmounts(line, quote);
+  return [batch != null ? '货款 ' + money(quote.currency, batch) : '货款待确认',
+    total != null ? '同批总额 ' + money(quote.currency, total) : '总额待补齐费用',
     quote.days ? quote.days + ' 天交付' : '交期待确认'].join(' · ');
 }
 
+function quoteAmounts(line, quote) {
+  const batch = Number.isFinite(quote.price) && line.brief.batchQty > 0 ? quote.price * line.brief.batchQty : null;
+  const fees = [quote.sample, quote.tooling, quote.freight, quote.extra];
+  const total = batch !== null && fees.every(Number.isFinite) ? fees.reduce((sum, fee) => sum + fee, batch) : null;
+  return {batch, total};
+}
 function editQuote(line) {
   quoteLine = line;
   const history = line.quotes || [];
@@ -239,7 +302,9 @@ function showDetail(item) {
   const list = element('dl', '', body);
   list.className = 'specs';
   const { brief } = currentLine(item);
-  element('p', inquiryQuestion(item, brief, suggestions.find(r => r.id === item.id)), body);
+  const match = suggestions.find(row => row.id === item.id);
+  renderPrice(body, match?.unitPrices, brief, {conflict:match?.conflict || conditionChecks(item, brief).some(check => !check.supported)});
+  element('p', inquiryQuestion(item, brief, match), body);
   for (const [label, value] of [
     ['合作方式', roles[item.role] + (item.sourceType === '供应商店铺页' ? '（店铺线索，生产方身份待核实）' : '')],
     ['来源类型', item.sourceType || '企业公开资料'], ['产品范围', item.products.join('、')], ['制造工艺', item.processes.join('、') || '待确认'],
@@ -332,6 +397,7 @@ function render() {
     }
     element('h3', item.name, card);
     element('p', roles[item.role] + ' · ' + (item.sourceType || item.industry), card).className = 'signal';
+    renderPrice(card, row.unitPrices, brief, {conflict:row.conflict || checks.some(check => !check.supported)});
     const specs = element('dl', '', card);
     specs.className = 'card-specs';
     const products = item.products.join('、');
@@ -374,15 +440,37 @@ function renderComparison() {
   byId('download').disabled = !cart.length;
   if (!cart.length) { element('p', '打开厂商详情，把想问价或打样的厂家加入这里。', box); return; }
   const table = element('table', '', box);
+  table.className = 'price-comparison';
+  table.setAttribute('aria-label', '首单采购费用对比');
   const header = element('tr', '', element('thead', '', table));
-  for (const name of ['厂商及工艺', '生产需求', '样品 / 首批', '费用与交付', '操作']) element('th', name, header);
+  for (const name of ['厂商及工艺', '生产需求', '样品 / 首批', '每单位价格', '首批货款',
+    '打样费', '开模费', '运费', '其他与税费', '首单总额', '交期', '操作']) element('th', name, header);
   const body = element('tbody', '', table);
   for (const line of cart) {
     const item = line.factory || baseRecords.find(record => record.id === line.id);
     if (!item) continue;
     const row = body.insertRow();
     const latest = line.quotes?.[line.quotes.length - 1];
-    for (const value of [item.name + ' · ' + (item.processes.join('、') || item.products[0]), (line.kind || '询价') + ' · ' + line.brief.product, (line.brief.sampleQty ?? '待定') + ' / ' + (line.brief.batchQty ?? '待定') + ' ' + line.brief.unit, latest ? quoteSummary(line, latest) : '单价、样品费、开模费、运费和交期待询']) element('td', value, row);
+    for (const value of [item.name + ' · ' + (item.processes.join('、') || item.products[0]),
+      (line.kind || '询价') + ' · ' + line.brief.product,
+      (line.brief.sampleQty ?? '待定') + ' / ' + (line.brief.batchQty ?? '待定') + ' ' + line.brief.unit]) {
+      element('td', value, row);
+    }
+    const unitPrice = element('td', '', row);
+    let referenceSubtotal;
+    if (Number.isFinite(latest?.price)) {
+      element('strong', money(latest.currency, latest.price, 6) + ' / ' + line.brief.unit, unitPrice);
+      element('small', '已登记报价', unitPrice);
+    } else {
+      referenceSubtotal = renderPrice(unitPrice, line.unitPrices, line.brief, {compact:true,
+        conflict:line.priceConflict || conditionChecks(item, line.brief).some(check => !check.supported)});
+    }
+    const {batch, total} = quoteAmounts(line, latest || {});
+    element('td', batch !== null ? money(latest.currency, batch) : referenceSubtotal ? '参考 ' + referenceSubtotal : '待询', row);
+    for (const value of [latest?.sample, latest?.tooling, latest?.freight, latest?.extra, total]) {
+      element('td', Number.isFinite(value) ? money(latest.currency, value) : '待询', row);
+    }
+    element('td', latest?.days ? latest.days + ' 天' : '待询', row);
     const actions = element('td', '', row);
     const contact = element('a', item.sourceType === '供应商店铺页' ? '查看店铺 ↗' : '查看来源 ↗', actions);
     if (item.sourceUrl?.startsWith('https://')) contact.href = item.sourceUrl;
@@ -405,6 +493,7 @@ async function analyze(useAI) {
   pendingQuestion = '';
   references = [];
   searchedPages = [];
+  marketPrices = [];
   renderSources();
   byId('query').placeholder = '继续调整数量或规格，也可以输入新的采购需求';
   byId('decision').textContent = '按简报筛选目录厂商';
@@ -524,6 +613,7 @@ async function searchFactories() {
   byId('clarify').hidden = true;
   byId('references').hidden = true;
   byId('further-sources').hidden = true;
+  byId('market-prices').hidden = true;
   suggestions = [];
   byId('cards').replaceChildren();
   byId('results-title').textContent = '候选厂商';
@@ -552,6 +642,7 @@ async function searchFactories() {
   pendingQuestion = result.question || '';
   references = result.references || [];
   searchedPages = result.searchedPages || [];
+  marketPrices = result.marketPrices || [];
   renderSources();
   byId('query').placeholder = pendingQuestion || '继续调整数量或规格，也可以输入新的采购需求';
   byId('query').value = live ? '' : text;
@@ -622,7 +713,7 @@ form.addEventListener('input', () => {
   revision += 1;
   activeRequest = '';
   byId('task').hidden = true;
-  for (const section of ['references','further-sources','clarify']) byId(section).hidden = true;
+  for (const section of ['references','further-sources','clarify','market-prices']) byId(section).hidden = true;
   suggestions = [];
   byId('cards').replaceChildren();
   renderComparison();
