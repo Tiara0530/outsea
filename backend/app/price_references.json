@@ -1,0 +1,36 @@
+[
+  {
+    "terms": ["(?<![A-Z0-9])LM358P(?![A-Z0-9])"],
+    "roles": [null, "distributor"],
+    "listings": [
+      {
+        "supplier": "public-digikey",
+        "url": "https://www.digikey.com/en/products/detail/texas-instruments/LM358P/277042",
+        "spec": "Texas Instruments LM358P，8-PDIP 管装（DigiKey 美国站）",
+        "checkedAt": "2026-12-04",
+        "excerpt": "All prices are in USD. Quantity | Unit Price | Ext Price.",
+        "tiers": ["10 | $0.23100 | $2.31", "50 | $0.18980 | $9.49", "100 | $0.17680 | $17.68", "250 | $0.16324 | $40.81", "500 | $0.15502 | $77.51", "1,000 | $0.14827 | $148.27"]
+      }
+    ]
+  },
+  {
+    "terms": ["皂液器|给皂器|soap dispenser", "壁挂|wall[- ]mount"],
+    "roles": [null, "manufacturer", "oem", "distributor"],
+    "listings": [
+      {
+        "url": "https://www.made-in-china.com/video-channel/svavoexport_iBWEjsfCyycM_Hotel-Wall-Mounted-ABS-Plastic-Shampoo-Manual-Soap-Dispenser.html",
+        "spec": "SVAVO 壁挂手动皂液器，480 ml ABS 塑料（FOB 参考）",
+        "checkedAt": "2026-12-04",
+        "excerpt": "Reference FOB Price",
+        "tiers": ["100-999 Pieces US$5.00", "1,000-4,999 Pieces US$3.50", "5,000+ Pieces US$3.20"]
+      },
+      {
+        "url": "https://www.made-in-china.com/video-channel/zoomerry_oObfJdxrHZTA_500ml-Wall-Mounted-Liquid-Soap-Dispenser-Manufacturer.html",
+        "spec": "Zoomerry 壁挂手动皂液器，500 ml 不锈钢与塑料（FOB 参考）",
+        "checkedAt": "2026-12-04",
+        "excerpt": "Reference FOB Price",
+        "tiers": ["100-299 Pieces US$4.20", "300-499 Pieces US$4.15", "500-999 Pieces US$4.10", "1,000+ Pieces US$4.05"]
+      }
+    ]
+  }
+]

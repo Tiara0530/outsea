@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..config import Settings
+from ..catalog_prices import include_price_references
 from ..discovery import discover
 from ..deps import get_current_user, get_db, get_settings, require_buyer, require_supplier
 from ..envelope import APIError, ok
@@ -349,6 +350,8 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
                 if retry["matches"]:
                     discovery = retry
         candidates.extend(discovery["matches"])
+        include_price_references(result.brief, {row["id"] for row in candidates},
+                                 discovery["supplierPrices"], discovery["marketPrices"])
         for row in candidates:
             row["recommendation"] = discovery["endorsements"].get(row["id"])
             row["unitPrices"] = discovery["supplierPrices"].get(row["id"], [])

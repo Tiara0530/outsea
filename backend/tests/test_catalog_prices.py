@@ -1,4 +1,5 @@
-from app.catalog_prices import collect_prices
+from app.catalog_prices import collect_prices, include_price_references
+from app.routers.sourcing import Brief
 
 
 def test_public_bulk_price_keeps_price_tiers_and_supplier_ownership():
@@ -37,3 +38,25 @@ def test_moq_is_not_a_price_tier():
         {"page": 0, "spec": "AX42 标准款", "quote": "单价 4.5–5 元/件，起订量 100 件"}
     ], [], {})
     assert [(p["currency"], p["low"], p["high"], p["minQty"]) for p in prices] == [("CNY", 4.5, 5, None)]
+
+
+def test_recorded_reference_preserves_sku_and_prefers_a_live_supplier_price():
+    sku = Brief(product="LM358P 运放", batchQty=100, unit="件", role="distributor")
+    supplier, market = {}, []
+    include_price_references(sku, {"public-digikey"}, supplier, market)
+    assert any(p["minQty"] == 100 and p["low"] == 0.1768 and p["recorded"] for p in supplier["public-digikey"])
+    assert not market
+    live = {"public-digikey": [{"low": 0.19}]}
+    include_price_references(sku, {"public-digikey"}, live, market)
+    assert live["public-digikey"] == [{"low": 0.19}]
+    sku.product = "LM358PWR"
+    sku.requirements = "替代 LM358P"
+    include_price_references(sku, set(), {}, market)
+    assert not market
+
+
+def test_market_reference_uses_the_published_tier_for_requested_quantity():
+    brief = Brief(product="皂液器", requirements="壁挂", batchQty=500, unit="件")
+    prices = []
+    include_price_references(brief, set(), {}, prices)
+    assert [(p["low"], p["minQty"], p["maxQty"]) for p in prices] == [(5, 100, 999), (4.10, 500, 999)]

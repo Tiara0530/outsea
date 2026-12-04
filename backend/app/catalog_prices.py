@@ -2,6 +2,8 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
+import json
+from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
@@ -129,3 +131,33 @@ def collect_prices(pages, entries, local, discovered):
         else:
             market_prices.append(record)
     return supplier_prices, market_prices[:4]
+
+
+def include_price_references(brief, candidate_ids, supplier_prices, market_prices):
+    """Fill gaps with dated reference listings for recognized products."""
+    path = Path(__file__).with_name("price_references.json")
+    context = f"{brief.product} {brief.requirements}"
+    for group in json.loads(path.read_text(encoding="utf-8")):
+        name, *details = group["terms"]
+        if brief.role not in group["roles"] or not re.search(name, brief.product, re.I):
+            continue
+        if not all(re.search(term, context, re.I) for term in details):
+            continue
+        for listing in group["listings"]:
+            supplier = listing.get("supplier")
+            if supplier in candidate_ids and supplier_prices.get(supplier):
+                continue
+            page = {"title": listing["spec"], "excerpt": listing["excerpt"], "url": listing["url"]}
+            tiers = []
+            for quote in listing["tiers"]:
+                currency, low, high, unit, minimum, maximum = price_terms(page, quote)
+                tiers.append({"currency": currency, "low": float(low), "high": float(high), "unit": unit,
+                              "minQty": minimum, "maxQty": maximum, "spec": listing["spec"], "evidence": quote,
+                              "exactSpec": False, "url": listing["url"], "checkedAt": listing["checkedAt"], "recorded": True})
+            if supplier in candidate_ids:
+                supplier_prices[supplier] = tiers
+            elif not any(record["url"] == page["url"] for record in market_prices):
+                quantity = brief.batchQty or 0
+                best = next((tier for tier in tiers if tier["minQty"] <= quantity
+                             and (tier["maxQty"] is None or quantity <= tier["maxQty"])), tiers[0])
+                market_prices.append(best)

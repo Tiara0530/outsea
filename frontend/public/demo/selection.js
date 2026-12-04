@@ -263,7 +263,7 @@ function renderPrice(parent, prices, brief, {market = false, conflict = false, c
     element('summary', '价格原文', evidence);
     element('blockquote', price.evidence, evidence);
   }
-  sourceLink(block, '价格来源 ↗' + (price.checkedAt ? ' · ' + price.checkedAt + ' 检索' : ''), price.url);
+  sourceLink(block, '价格来源 ↗' + (price.checkedAt ? ' · ' + price.checkedAt + (price.recorded ? ' 收录' : ' 检索') : ''), price.url);
   return subtotal;
 }
 

@@ -84,6 +84,7 @@ def exercise(page, base_url):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     priced = search(page, "新项目：采购 100 件德州仪器 LM358P 运算放大器，PDIP-8 封装，只找企业批发并核对数量档单价。")
     supplier_prices = sum(len(row.get("unitPrices", [])) for row in priced["candidates"])
+    assert supplier_prices or priced.get("marketPrices"), "Standard component should have a sourced unit price"
     if supplier_prices:
         assert page.locator("#cards .unit-price a").first.is_visible()
     if priced.get("marketPrices"):
