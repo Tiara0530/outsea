@@ -8,7 +8,7 @@ import time
 from urllib.request import urlopen
 
 
-def search(page, text):
+def search(page, text, *, simulated=False):
     from playwright.sync_api import expect
 
     page.locator("#query").fill(text)
@@ -18,7 +18,7 @@ def search(page, text):
     data = body.get("data") or {}
     assert data.get("mode") == "deepseek", f"Expected real model response; mode={data.get('mode')}, reason={data.get('reason')}, code={body.get('code')}"
     expect(page.locator("#status")).to_contain_text("DeepSeek 已分析", timeout=12000)
-    print("真实搜索", data["brief"].get("product"), data["brief"].get("batchQty"),
+    print("模拟响应" if simulated else "真实搜索", data["brief"].get("product"), data["brief"].get("batchQty"),
           data.get("sources"), "知乎文章数", len(data.get("references", [])), "有明确推荐",
           sum(bool(r.get("recommendation")) for r in data["candidates"]),
           "公开候选", [r["id"] for r in data["candidates"]], flush=True)
@@ -32,8 +32,11 @@ def exercise(page, base_url):
     first = search(page, "准备在德国推出贴牌迷你主机，先打样2台，首批100台。")
     assert first["brief"]["batchQty"] == 100 and first["brief"]["sampleQty"] == 2
     assert first["candidates"]
+    assert first["brief"]["product"] in page.locator("#task h2").inner_text()
+    assert page.locator(".first-choice").count() <= 1
     revised = search(page, "只把首批数量改为20台，其余不变。")
     assert revised["brief"]["batchQty"] == 20 and revised["brief"]["sampleQty"] == 2
+    assert "20" in page.locator("#terms .changed").inner_text()
     assert revised["brief"]["market"] == first["brief"]["market"]
     parts = search(page, "我们改成自行组装，只采购主板，沿用之前的市场和批量。")
     assert (parts["brief"]["batchQty"], parts["brief"]["market"]) == (20, revised["brief"]["market"])
@@ -42,7 +45,12 @@ def exercise(page, base_url):
     found = search(page, "新项目：给日本酒店定制壁挂式皂液器，找生产厂家，先做3套样品，首批200套。")
     assert found["brief"]["sampleQty"] == 3 and found["sources"]["web"] == "live"
     leads = found.get("discovered") or []
-    assert leads, "No sourced out-of-directory product returned"
+    if not leads:
+        assert not page.locator(".first-choice").count()
+        print("皂液器本轮缺少厂商证据，检查另一笔真实采购。", flush=True)
+        found = search(page, "新项目：采购工业用 mini ITX 主板，首批200块，打样3块。")
+        leads = found.get("discovered") or []
+    assert leads, "Neither procurement search returned a sourced out-of-directory product"
     lead = leads[0]
     assert lead["sourceUrl"].startswith("https://") and lead["evidence"]
     assert lead["sourceType"] in {"公开产品资料", "供应商店铺页"}
@@ -52,7 +60,8 @@ def exercise(page, base_url):
     page.locator("#sample-add").click()
     with page.expect_download() as download:
         page.locator("#download").click()
-    assert lead["sourceUrl"] in Path(download.value.path()).read_text(encoding="utf-8-sig")
+    draft = Path(download.value.path()).read_text(encoding="utf-8-sig")
+    assert lead["sourceUrl"] in draft and "本厂待确认：" in draft
     page.get_by_role("button", name="登记报价").click()
     for name, value in {"currency":"CNY", "price":"12", "sample":"30", "tooling":"0", "freight":"50",
                         "extra":"0", "days":"14", "terms":"浏览器验收使用的样例报价"}.items():
@@ -67,12 +76,40 @@ def exercise(page, base_url):
     print("浏览器通过：搜索、修改数量、切换部件、查证新来源、打样、导出、刷新恢复及窄屏。")
 
 
+def check_recommendation_ui(browser, base_url):
+    """Fixed evidence exercises both card states even when live sources do not publish MOQ."""
+    page = browser.new_page()
+    try:
+        page.goto(base_url)
+        def answer(route):
+            quantity = 20 if "20" in route.request.post_data_json["text"] else 100
+            conflict = quantity < 50
+            row = {"id": "public-advantech", "matchedProducts": ["工业电脑"], "matchedProcesses": [],
+                   "minimum": 50, "conflict": conflict, "gaps": []}
+            if not conflict:
+                row["firstChoice"] = "测试资料：公开起订量 50 台"
+            route.fulfill(json={"code": 0, "data": {"mode": "deepseek", "brief": {
+                "product": "工业电脑", "role": "oem", "market": "德国", "batchQty": quantity, "unit": "台"},
+                "candidates": [row], "references": []}})
+        page.route("**/public/sourcing-assistant/search", answer)
+        search(page, "首批100台", simulated=True)
+        assert page.locator(".first-choice").count() == 1
+        search(page, "改为20台", simulated=True)
+        assert not page.locator(".first-choice").count()
+        assert "撤下" in page.locator("#decision").inner_text()
+        assert not page.locator("#references").is_visible()
+        print("固定样例通过：红标随订单撤下，空资料隐藏。", flush=True)
+    finally:
+        page.close()
+
+
 def run_browser(base_url):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome")
         try:
+            check_recommendation_ui(browser, base_url)
             exercise(browser.new_page(accept_downloads=True), base_url)
         finally:
             browser.close()
@@ -100,6 +137,16 @@ if __name__ == "__main__":
     if parser.parse_args().render:
         public_url = "https://outsea-sourcing-demo.onrender.com"
         wait_for_health(public_url, 300)
+        # Render may still be rolling out while Actions starts.
+        deadline = time.monotonic() + 480
+        while time.monotonic() < deadline:
+            try:
+                with urlopen(public_url + "/demo/selection.html", timeout=15) as response:
+                    if b'id="task"' in response.read():
+                        break
+            except OSError:
+                pass
+            time.sleep(8)
         run_browser(public_url)
         sys.exit(0)
     local_url = "http://127.0.0.1:8000"

@@ -151,7 +151,10 @@ def test_web_discovery_rejects_unsourced_claims_and_preserves_moq_warning(monkey
     data = discover(brief, "soap dispenser", [], None, lambda *args: reply)
     assert len(data["records"]) == 1 and data["matches"][0]["conflict"]
     assert data["records"][0]["sourceUrl"] == page["url"]
-    assert data["endorsements"][data["records"][0]["id"]]["target"] == "AX-42"
+    assert not data["endorsements"] and not data["references"]
+    ref.update(title="皂液器工厂打样", excerpt="Acme 为我们完成了皂液器打样，批量交付准时。")
+    reply["endorsements"] = [{"id":"0","ref":0,"target":"Acme","quote":ref["excerpt"]}]
+    assert discover(brief, "soap dispenser", [], None, lambda *args: reply)["endorsements"]
 
 
 def test_model_brief_keeps_requirements_returned_as_a_list():
@@ -166,3 +169,16 @@ def test_parts_pivot_keeps_confirmed_market_and_batch():
     inferred = sourcing.Brief(product="主板", batchQty=100, market="美国")
     revised = sourcing.retain_requested_terms(inferred, previous, "只采购主板，沿用之前的市场和批量")
     assert (revised.product, revised.batchQty, revised.market) == ("主板", 20, "德国")
+
+
+def test_first_choice_tracks_order_and_suppresses_ties():
+    brief = sourcing.Brief(product="主板", batchQty=100, unit="块")
+    def row(name, minimum, qty):
+        return {"id": name, "matchedProducts": ["主板"], "minimum": minimum,
+                "conflict": minimum is not None and qty < minimum}
+    for qty, second, expected in [(100, None, True), (20, None, False), (100, 20, False)]:
+        brief.batchQty = qty
+        rows = [row("A", 50, qty), row("B", second, qty)]
+        sourcing.mark_first_choice(rows, brief, [])
+        assert bool(rows[0].get("firstChoice")) == expected
+        assert not rows[1].get("firstChoice")

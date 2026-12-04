@@ -1062,3 +1062,11 @@ section.login-card {
 .sourcing-table th, .sourcing-table td { padding: .6rem; border-bottom: 1px solid #cbd5e1; vertical-align: top; }
 .sourcing-table td:first-child { min-width: 11rem; }
 .sourcing-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+body{background:#f4f1e8;color:#20322e}.topbar{border-bottom:1px solid #b3bdae}
+.app{accent-color:#194e48}.app h1,.app h2{letter-spacing:-.035em}
+@media(prefers-reduced-motion:no-preference){.app main{animation:workspace-in .28s ease-out}@keyframes workspace-in{from{opacity:.5;transform:translateY(4px)}}}
+
+.app .card,.app .chat-panel{border:1px solid #c3c9bd;border-radius:8px;background:#fffdf7;box-shadow:0 3px 0 #dce0d4}
+.app .card h2{color:#23483f}.app .supply-card.selected{border-color:#346454;background:#edf3e9}
+.app .topbar{padding-block:22px}.app .topbar h1{color:#1d3c33}

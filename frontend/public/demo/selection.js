@@ -36,6 +36,26 @@ function element(tag, text, parent) {
   return node;
 }
 
+function taskSummary(brief, previous) {
+  const task = byId('task');
+  task.hidden = false;
+  task.querySelector('h2').textContent = [brief.market, brief.product || '产品待确认'].filter(Boolean).join(' · ');
+  const terms = byId('terms');
+  terms.replaceChildren();
+  for (const [field, value] of [['role', roles[brief.role]], ['sampleQty', brief.sampleQty && '打样 ' + brief.sampleQty + ' ' + brief.unit],
+    ['batchQty', brief.batchQty && '首批 ' + brief.batchQty + ' ' + brief.unit]]) {
+    if (value) element('span', value, terms).className = previous && previous[field] !== brief[field] ? 'changed' : '';
+  }
+}
+
+function inquiryQuestion(item, brief, row) {
+  const quantity = brief.batchQty ? brief.batchQty + ' ' + brief.unit : '本轮数量';
+  if (row?.conflict) return '公开起订量为 ' + row.minimum + ' ' + brief.unit + '，能否按 ' + quantity + ' 安排小单试产？';
+  if (item.sourceType === '供应商店铺页') return '请确认实际生产厂名称，能否提供本批次的打样和质检记录？';
+  if (row?.minimum && brief.sampleQty) return '批量前能否先做 ' + brief.sampleQty + ' ' + brief.unit + '样品？样品费与周期是多少？';
+  return '贵司能否按所需规格提供' + (row?.matchedProducts?.[0] || brief.product || item.products[0]) + '，并承接 ' + quantity + '？';
+}
+
 function readBrief() {
   const val = name => form.elements.namedItem(name).value.trim();
   return {
@@ -71,7 +91,7 @@ function saveCart() {
 function selectLine(item, sample) {
   const line = currentLine(item);
   if (sample) { line.kind = '打样'; line.brief.sampleQty = sample; }
-  if (!hasLine(line)) cart.push({...line, factory:item});
+  if (!hasLine(line)) cart.push({...line, factory:item, question:inquiryQuestion(item, line.brief, suggestions.find(r => r.id === item.id))});
   saveCart();
   render();
 }
@@ -108,6 +128,7 @@ function showDetail(item) {
   const list = element('dl', '', body);
   list.className = 'specs';
   const { brief } = currentLine(item);
+  element('p', inquiryQuestion(item, brief, suggestions.find(r => r.id === item.id)), body);
   for (const [label, value] of [
     ['合作方式', roles[item.role] + (item.sourceType === '供应商店铺页' ? '（店铺线索，生产方身份待核实）' : '')],
     ['来源类型', item.sourceType || '企业公开资料'], ['产品范围', item.products.join('、')], ['制造工艺', item.processes.join('、') || '待确认'],
@@ -163,9 +184,15 @@ function render() {
     const card = element('article', '', cards);
     card.className = 'card';
     card.dataset.capability = item.id;
+    if (row.firstChoice) {
+      card.classList.add('first-choice');
+      element('strong', 'AI 首选 · 建议先询价', card).className = 'pick';
+      element('p', row.firstChoice, card);
+    }
     element('h3', (row.matchedProducts[0] || item.products[0]) + ' · ' + item.name, card);
     element('p', roles[item.role] + ' · ' + (item.sourceType || item.industry), card);
     element('p', '公开能力：' + [...row.matchedProducts, ...row.matchedProcesses].join('、'), card);
+    element('p', inquiryQuestion(item, readBrief(), row), card).className = 'ask';
     if (row.gaps.length) element('p', row.gaps.join(' · '), card);
     if (row.recommendation) sourceLink(card, '知乎推荐 · ' + row.recommendation.target, row.recommendation.url);
     if (row.conflict) element('strong', '当前批量与公开起订条件有冲突', card).className = 'flag';
@@ -212,6 +239,10 @@ async function analyze(useAI) {
   const brief = readBrief();
   const industry = byId('industry').value;
   byId('results-title').textContent = '候选厂商';
+  taskSummary(brief, lastBrief);
+  lastBrief = brief;
+  byId('decision').textContent = '按简报筛选目录厂商';
+  for (const section of ['references','further-sources','clarify']) byId(section).hidden = true;
   suggestions = analyzeRules(records, brief, industry);
   render();
   byId('status').textContent = '已按公开资料和合作方式筛选。';
@@ -250,12 +281,12 @@ function useScenario(index) {
 }
 
 function download() {
-  const blocks = cart.map(({id, brief, request, factory, kind}) => {
+  const blocks = cart.map(({id, brief, request, factory, kind, question}) => {
     const item = factory || baseRecords.find(record => record.id === id);
     return [
     '需求类型：' + (kind || '询价'), '询价对象：' + item.name, '资料来源：' + item.sourceUrl, '产品：' + brief.product, '目标市场：' + (brief.market || '待定'),
     '企业原始需求：' + (request || brief.product), '首批：' + (brief.batchQty || '待询') + ' ' + brief.unit, '样机：' + (brief.sampleQty || '待询') + ' ' + brief.unit,
-    '交付日期：' + (brief.batchDate || '待商议'), '规格与工艺：' + brief.requirements,
+    '本厂待确认：' + (question || inquiryQuestion(item, brief)), '交付日期：' + (brief.batchDate || '待商议'), '规格与工艺：' + brief.requirements,
     '请分别确认起订量、样机费、模具费、批量单价、排期和交货条件。',
     ].join('\r\n');
   });
@@ -302,6 +333,16 @@ async function searchFactories() {
   if (!text || loading) return;
   reveal();
   const previous = lastBrief;
+  const oldPick = suggestions.find(row => row.firstChoice);
+  loading = true;
+  const submit = byId('search').querySelector('button');
+  const controls = [...document.querySelectorAll('#query,#brief input,#brief select,#brief textarea,#brief button,#scenarios button'), submit];
+  controls.forEach(control => control.disabled = true);
+  const started = Date.now();
+  submit.textContent = '检索中…';
+  document.body.classList.add('searching');
+  byId('task').hidden = true;
+  const timer = setInterval(() => { submit.textContent = '检索中 · ' + Math.floor((Date.now()-started)/1000) + ' 秒'; }, 1000);
   const question = pendingQuestion;
   const id = ++revision;
   const status = byId('status');
@@ -316,13 +357,18 @@ async function searchFactories() {
   let note;
   try {
     const response = await fetch('/api/v1/public/sourcing-assistant/search', {
-      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, previous, previousQuestion:question}),
+      signal:AbortSignal.timeout(120000), method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, previous, previousQuestion:question}),
     });
     if (response.status === 429) note = 'AI 调用繁忙';
     const body = await response.json();
     if (body.code === 0 && body.data?.mode === 'deepseek') result = body.data;
     else if (body.data?.mode === 'unconfigured') note = '此服务尚未配置模型';
   } catch { /* The local catalog also works when the API cannot be reached. */ }
+  clearInterval(timer);
+  controls.forEach(control => control.disabled = false);
+  loading = false;
+  submit.textContent = 'AI 搜工厂';
+  document.body.classList.remove('searching');
   if (id !== revision) return;
   const live = Boolean(result);
   records = [...baseRecords, ...(result?.discovered || [])];
@@ -335,10 +381,13 @@ async function searchFactories() {
     byId('clarify').hidden = false;
   }
   byId('query').placeholder = pendingQuestion || '继续调整数量或规格，也可以输入新的采购需求';
-  byId('query').value = '';
+  byId('query').value = live ? '' : text;
   const refs = byId('references').querySelector('div');
   refs.replaceChildren();
-  for (const ref of result.references || []) sourceLink(refs, ref.title, ref.url);
+  for (const ref of result.references || []) {
+    sourceLink(refs, ref.quote + ' — ' + ref.title, ref.url);
+    element('p', '可向厂商核实：针对上述工艺，贵司可提供哪些样品或验收记录？', refs);
+  }
   byId('references').hidden = !refs.childElementCount;
   const pages = byId('further-sources').querySelector('div');
   pages.replaceChildren();
@@ -347,15 +396,17 @@ async function searchFactories() {
   suggestions = result.candidates.filter(row => records.some(item => row.id === item.id));
   render();
   const brief = result.brief;
+  taskSummary(brief, previous);
+  const lost = oldPick && suggestions.find(row => row.id === oldPick.id && row.conflict);
+  byId('decision').textContent = lost ? '上轮首选已撤下：本轮批量低于其公开起订量。' :
+    suggestions.some(row => row.firstChoice) ? '已找到有公开依据的优先询价对象。' :
+    suggestions.length ? '本轮暂不指定首选，建议先向候选厂商确认接单条件。' : '暂无证据充分的厂商，可补充规格再搜。';
   const summary = [brief.market, brief.sampleQty && '打样 ' + brief.sampleQty + ' ' + brief.unit,
     brief.batchQty && '首批 ' + brief.batchQty + ' ' + brief.unit].filter(Boolean).join(' · ');
   status.textContent = (live ? 'DeepSeek 已分析' : (note || 'AI 暂不可用') + '，已用目录关键词匹配') +
     ' · ' + suggestions.length + ' 家线索' + (summary ? ' · ' + summary : '') + '。';
   if (result.sources) {
     status.textContent += result.sources.web === 'unavailable' ? ' 全网检索暂不可用。' : ' 已检索公开网页。';
-    const total = result.references?.length || 0;
-    status.textContent += result.sources.zhihu === 'unavailable' ? ' 知乎检索暂不可用。' :
-      (result.sources.zhihu === 'official' ? ' 知乎站内' : ' 网页索引中的知乎') + '资料 ' + total + ' 条。';
     if (result.sources.assessment === 'unavailable') status.textContent += ' 本轮新增线索未完成核实。';
   }
 }
@@ -395,6 +446,8 @@ form.addEventListener('submit', event => { event.preventDefault(); if (!loading 
 form.addEventListener('input', () => {
   revision += 1;
   activeRequest = '';
+  byId('task').hidden = true;
+  for (const section of ['references','further-sources','clarify']) byId(section).hidden = true;
   suggestions = [];
   byId('cards').replaceChildren();
   renderComparison();

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/render-demo.yml']
+    paths: ['.github/workflows/render-demo.yml', 'frontend/public/demo/selection.*', 'frontend/public/demo/sourcing-studio.css', 'backend/app/discovery.py', 'backend/app/routers/sourcing.py']
 
 permissions:
   contents: read
