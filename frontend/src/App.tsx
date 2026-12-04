@@ -65,7 +65,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
   const [currentDemand, setCurrentDemand] = useState<Demand | null>(null)
   const [thread, setThread] = useState<ThreadRef | null>(null)
   const [paymentId, setPaymentId] = useState<string | null>(null)
-  const [legacyOpen, setLegacyOpen] = useState(false)
+  const [matchMode, setMatchMode] = useState<'factory' | 'bom'>('factory')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
@@ -96,7 +96,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
     }
   }, [currentUser.role, currentUser.id])
   useEffect(() => { void loadAll() }, [loadAll])
-  useEffect(() => { if (currentDemand) setLegacyOpen(true) }, [currentDemand])
+  useEffect(() => { if (currentDemand) setMatchMode('bom') }, [currentDemand])
 
 
   async function refreshOrders() {
@@ -112,6 +112,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
 
   function openDemand(demand: Demand | null, target: 'publish' | 'match') {
     setActionError('')
+    setMatchMode('bom')
     setCurrentDemand(demand)
     try {
       const key = 'outsea:editor:' + currentUser.id
@@ -194,7 +195,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
         </div>
       </header>
 
-      {currentUser.role === 'buyer' && ['publish', 'match', 'connections'].includes(view) && (
+      {currentUser.role === 'buyer' && matchMode === 'bom' && ['publish', 'match', 'connections'].includes(view) && (
         <nav className="steps">
           {STEPS.map((label, index) => (
             <button
@@ -249,33 +250,50 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
           </>
         ) : view === 'publish' ? (
           <>
-            <SourcingWorkspace userId={currentUser.id} />
-            <section className="card legacy-bom">
-              <div className="legacy-bom-head">
-                <div>
-                  <h2>配件采购（BOM 匹配，旧版）</h2>
-                  <p className="hint">
-                    按品类和规格匹配现有供应商报价。找工厂、代工、打样或整机生产，请使用上方的「生产需求」。
-                  </p>
-                </div>
-                <button className="secondary-btn" aria-expanded={legacyOpen} onClick={() => setLegacyOpen(value => !value)}>
-                  {legacyOpen ? '收起旧版' : '展开旧版'}
-                </button>
-              </div>
-              <p>已有 {connections.length} 张配件采购意向单。 <button className="secondary-btn" onClick={() => setView('connections')}>查看采购记录</button></p>
-              {legacyOpen && (
-                <>
-                  <button className="secondary-btn" disabled={!currentDemand} onClick={() => openDemand(null, 'publish')}>新建需求</button>
-                  {demands.map(demand => <div className="received-row" key={demand.id}>
-                    <span>{demand.product} × {demand.quantity} · {demand.id}</span>
-                    <button className="secondary-btn" onClick={() => openDemand(demand, 'publish')}>修改</button>
-                    <button className="secondary-btn" onClick={() => openDemand(demand, 'match')}>查看匹配</button>
-                  </div>)}
-                  <BuyerHome key={currentDemand?.id ?? 'new'} editing={!!currentDemand}
-                    initial={currentDemand ?? { ...DEMAND_JIA, buyerId: currentUser.id }} onPublish={handlePublish} />
-                </>
-              )}
+            <section className="match-mode-picker" aria-label="选择匹配方式">
+              <button
+                type="button"
+                className={`mode-card ${matchMode === 'factory' ? 'active' : ''}`}
+                aria-pressed={matchMode === 'factory'}
+                onClick={() => { setActionError(''); setMatchMode('factory') }}
+              >
+                <strong>按工厂 / 能力匹配 <em>推荐</em></strong>
+                <span>整机代工、部件制造、定制服务商；发送生产询价，答复后生成生产意向单。</span>
+              </button>
+              <button
+                type="button"
+                className={`mode-card ${matchMode === 'bom' ? 'active' : ''}`}
+                aria-pressed={matchMode === 'bom'}
+                onClick={() => { setActionError(''); setMatchMode('bom') }}
+              >
+                <strong>按 BOM 匹配部件</strong>
+                <span>按品类和规格匹配现有供应商报价，生成配件采购意向单。</span>
+              </button>
             </section>
+
+            {matchMode === 'factory' ? (
+              <SourcingWorkspace userId={currentUser.id} />
+            ) : (
+              <section className="card legacy-bom">
+                <div className="legacy-bom-head">
+                  <div>
+                    <h2>配件采购需求</h2>
+                    <p className="hint">
+                      填写产品与各品类规格，按品类匹配现有供应商报价；发布后进入配件匹配与意向单。
+                    </p>
+                  </div>
+                </div>
+                <p>已有 {connections.length} 张配件采购意向单。 <button className="secondary-btn" onClick={() => setView('connections')}>查看采购记录</button></p>
+                <button className="secondary-btn" disabled={!currentDemand} onClick={() => openDemand(null, 'publish')}>新建需求</button>
+                {demands.map(demand => <div className="received-row" key={demand.id}>
+                  <span>{demand.product} × {demand.quantity} · {demand.id}</span>
+                  <button className="secondary-btn" onClick={() => openDemand(demand, 'publish')}>修改</button>
+                  <button className="secondary-btn" onClick={() => openDemand(demand, 'match')}>查看匹配</button>
+                </div>)}
+                <BuyerHome key={currentDemand?.id ?? 'new'} editing={!!currentDemand}
+                  initial={currentDemand ?? { ...DEMAND_JIA, buyerId: currentUser.id }} onPublish={handlePublish} />
+              </section>
+            )}
           </>
         ) : view === 'match' && currentDemand ? (
           <MatchResult key={currentDemand.id} demand={currentDemand}
