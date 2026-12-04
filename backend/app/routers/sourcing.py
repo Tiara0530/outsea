@@ -273,7 +273,7 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
             "Match a business production brief to this directory. Return JSON with brief and matches. "
             "In brief use product, market, batchQty, sampleQty, unit, requirements and optional role. "
             "requirements must be a single plain string, quantities integer numbers, product and market plain "
-            "strings. Keep user product and quantities; omit unknown fields. Use oem for branded whole products, "
+            "strings. Copy only explicitly requested requirements. Never infer CNC, metal, plastic, casting or other material/process from an unspecified enclosure. Ask about intended use, material or drawings before narrowing a search. Keep user product and quantities; omit unknown fields. Use oem for branded whole products, "
             "manufacturer for custom parts, distributor for stock, manufacturing_service for sourcing networks. "
             "Rank up to six relevant entries from the directory; give [] for unrelated requests. "
             "Exclude a component or enclosure maker when a whole system is required. Never substitute other "
@@ -289,6 +289,15 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
             "named component or branded/custom finished product. Questions must not block useful search."
         ), settings))
         result.brief = retain_requested_terms(result.brief, payload.previous, payload.text)
+        context = payload.text
+        if payload.previous and "新项目" not in context:
+            context += " " + payload.previous.product + " " + payload.previous.requirements
+        if ("外壳" in context and not re.search(r"铝|钢|铁|塑料|注塑|cnc|数控|机加|钣金|树脂|木|陶瓷|硅胶|abs|尼龙|镁|钛|压铸|挤出|冲压|3d打印|聚碳酸酯|铜", context, re.I)
+                and ("材料" in context and re.search(r"未定|没定|未确定|不确定|暂未|没选", context))):
+            result.brief.product = "外壳"
+            result.brief.requirements = payload.text
+            return ok({"mode": "deepseek", "brief": result.brief.model_dump(mode="json"),
+                       "candidates": [], "question": "外壳装在哪种设备上？倾向金属、塑料，还是希望厂商根据用途建议材料？"})
         edit_quantity = re.fullmatch(r"\s*(?:只)?(?:把)?首批(?:数量)?(?:改为|改成|调整为|降到|减到)\s*(\d+)\s*(台|套|件|个|片)[，,。\s]*(?:其余不变|其他不变)?[。\s]*", payload.text)
         if payload.previous and edit_quantity and 1 <= int(edit_quantity[1]) <= 10_000_000:
             result.brief = payload.previous.model_copy(update={"batchQty": int(edit_quantity[1]), "unit": edit_quantity[2]})
@@ -340,6 +349,11 @@ def search_public(payload: PublicSearchInput, settings: Settings = Depends(get_s
                 row["conflict"] = result.brief.batchQty < minimum
                 row["minimum"] = minimum
         candidates.sort(key=lambda row: (bool(row.get("conflict")), not bool(row.get("minimum")), not row["recommendation"]))
+        if not candidates and not answer["question"]:
+            product = result.brief.product
+            answer["question"] = ("主板有指定板型或接口吗？例如 Mini-ITX，也可以说明希望工厂协助选型。"
+                                  if "主板" in product else
+                                  f"{product}有哪些必须满足的规格？可以给出用途、材质或参考型号，我会沿用本单市场和数量继续查。")
         mark_first_choice(candidates, result.brief, discovery["records"])
         return ok({**answer, "discovered": discovery["records"], "sources": discovery["sources"],
                    "references": discovery["references"], "searchedPages": discovery["pages"]})

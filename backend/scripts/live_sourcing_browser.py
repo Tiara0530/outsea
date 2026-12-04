@@ -29,7 +29,10 @@ def exercise(page, base_url):
     page.goto(base_url)
     page.locator("#query").wait_for()
     assert not page.locator("#cards").is_visible()
-    first = search(page, "准备在德国推出贴牌迷你主机，先打样2台，首批100台。")
+    vague = search(page, "新项目：我想找厂家做个外壳，材料和数量暂时没定。")
+    assert "CNC" not in vague["brief"]["requirements"].upper()
+    assert "材料" in vague["question"] and not vague["candidates"]
+    first = search(page, "新项目：准备在德国推出贴牌迷你主机，先打样2台，首批100台。")
     assert first["brief"]["batchQty"] == 100 and first["brief"]["sampleQty"] == 2
     assert first["candidates"]
     assert first["brief"]["product"] in page.locator("#task h2").inner_text()
@@ -141,8 +144,8 @@ if __name__ == "__main__":
         deadline = time.monotonic() + 480
         while time.monotonic() < deadline:
             try:
-                with urlopen(public_url + "/demo/selection.html", timeout=15) as response:
-                    if b'id="task"' in response.read():
+                with urlopen(public_url + "/demo/selection.js", timeout=15) as response:
+                    if b'await directoryReady' in response.read():
                         break
             except OSError:
                 pass
