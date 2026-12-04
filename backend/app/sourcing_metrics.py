@@ -45,7 +45,7 @@ SCHEMA = "outsea-sourcing-acceptance/v1"
 PROMPT_VERSIONS = {
     "brief": "brief-v2",
     "public_directory": "public-directory-v3",
-    "web_evidence": "web-evidence-v3",
+    "web_evidence": "web-evidence-v4",
     "catalog_rank": "catalog-rank-v2",
 }
 _SAFE_TOKEN = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
@@ -194,6 +194,12 @@ def record_app_event(action: str, *, reason: str | None = None, duration_ms: flo
     if reason:
         event["reason"] = safe_token(reason)
     _emit(event)
+
+
+def record_source_pack(*, reused: int, sources: int, before_bytes: int, after_bytes: int) -> None:
+    _emit({"event": "app_cache", "request": safe_token(current_request_id(), "-"),
+           "action": "web_source_pack", "reused": reused, "sources": sources,
+           "beforeBytes": before_bytes, "afterBytes": after_bytes})
 
 
 def parse_event_line(line: str) -> dict | None:
@@ -419,6 +425,7 @@ def summarize(events: list[dict], *, live: bool = False, pricing: dict | None = 
         "byKind": defaultdict(lambda: {"attempts": 0, "failed": 0, "cacheHits": 0}),
     }
     app = Counter()
+    web_packs = Counter()
     app_duration = 0
 
     for event in events:
@@ -470,6 +477,11 @@ def summarize(events: list[dict], *, live: bool = False, pricing: dict | None = 
         elif kind == "app_cache":
             action = safe_token(event.get("action"))
             app[action] += 1
+            if action == "web_source_pack":
+                for key in ("sources", "reused", "beforeBytes", "afterBytes"):
+                    value = event.get(key)
+                    if type(value) is int and value >= 0:
+                        web_packs[key] += value
             duration = event.get("durationMs")
             app_duration += duration if type(duration) is int and duration >= 0 else 0
 
@@ -539,6 +551,13 @@ def summarize(events: list[dict], *, live: bool = False, pricing: dict | None = 
             "snapshotsStored": app.get("snapshot_stored", 0),
             "webSearchHits": search["cacheHits"],
             "webSearchWaits": search["cacheWaits"],
+            "webSourcePacks": {
+                "requests": app["web_source_pack"],
+                "sources": web_packs["sources"],
+                "reusedSourceCards": web_packs["reused"],
+                "originalSourceBytes": web_packs["beforeBytes"],
+                "packedSourceBytes": web_packs["afterBytes"],
+            },
             "durationMs": app_duration,
             "note": "Application reuse avoids requests; it is never provider prompt-cache usage.",
         },

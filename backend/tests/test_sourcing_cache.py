@@ -118,23 +118,80 @@ def test_evidence_compaction_preserves_full_moq_price_and_negative_qualifiers():
                  'This offer is not suitable for outdoor use.', 'Tolerance is ±0.05 mm.',
                  '100-199 pieces USD 10.00 per piece; shipping is not included.']
     row = {'title': 'Acme', 'url': 'https://factory.example/parts', 'excerpt': sentences[0] + ' ' + filler + ' '.join(sentences[1:])}
-    compact = discovery.assessment_source(row, '6061 enclosures')
+    compact = discovery.compact_source(row)
     assert len(compact['excerpt']) < len(row['excerpt'])
     assert all(sentence in compact['excerpt'] for sentence in sentences)
 
 
 def test_source_payload_keeps_sources_before_changing_conditions(monkeypatch):
     page = {'title': 'Acme', 'url': 'https://factory.example/parts', 'excerpt': 'Acme manufactures enclosures.'}
-    monkeypatch.setattr(discovery, 'retrieve', lambda *args: ({'web': 'live', 'zhihu': 'web'}, [page], []))
+    other = {'title': 'Other', 'url': 'https://maker.example/parts', 'excerpt': 'Other manufactures enclosures.'}
+    batches = iter(([other, page, page], [page, other]))
+    monkeypatch.setattr(discovery, 'retrieve', lambda *args: ({'web': 'live', 'zhihu': 'web'}, next(batches), []))
     payloads = []
     def ask(text, *args):
         payloads.append(text)
         return {}
-    for requirements in ('阳极氧化', '喷砂'):
-        discovery.discover(sourcing.Brief(product='外壳', batchQty=50, unit='件', requirements=requirements), 'enclosure', [], None, ask)
+    for requirements, known in [('阳极氧化', []), ('喷砂', [{'id': 'sample-directory-id'}])]:
+        discovery.discover(sourcing.Brief(product='外壳', batchQty=50, unit='件', requirements=requirements),
+                           'enclosure', known, None, ask)
     from os.path import commonprefix
     assert page['excerpt'] in commonprefix(payloads)
+    assert json.loads(payloads[0])['pages'] == json.loads(payloads[1])['pages'] == [page, other]
     assert json.loads(payloads[0])['brief']['batchQty'] == 50
+
+
+def test_public_source_card_reuses_only_live_identical_source_versions(monkeypatch):
+    clock = [0]
+    monkeypatch.setattr(discovery, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(discovery, '_source_cards', EvidenceCache(capacity=8, ttl=600, clock=lambda: clock[0]))
+    page = {'url': 'https://factory.example/parts', 'title': 'Acme',
+            'excerpt': 'Acme manufactures enclosures.', '_expiresAt': 10}
+    first, hit = discovery.source_card(page)
+    assert not hit and '_expiresAt' not in first
+    assert discovery.source_card(page) == (first, True)
+    for modified in (dict(page, url='https://factory.example/another'), dict(page, title='Another'),
+                     dict(page, excerpt='Acme only supplies stock enclosures.')):
+        assert not discovery.source_card(modified)[1]
+    clock[0] = 10
+    assert not discovery.source_card(page)[1]
+
+
+def test_web_source_pack_reuses_original_grounding_for_price_and_moq(monkeypatch, caplog):
+    page = {'url': 'https://factory.example/parts', 'title': 'Acme AX-42',
+            'excerpt': ('Acme manufactures AX-42. ' + 'Our company offers a broad range of general services. ' * 23
+                        + 'Minimum order 100 sets. 100-199 sets USD 10.00 per set.')}
+    irrelevant = {'url': 'https://www.zhihu.com/question/42', 'title': '开箱测评',
+                  'excerpt': '个人购买 AX-42'}
+    monkeypatch.setattr(discovery, 'retrieve', lambda *a: ({'web': 'live'}, [page], [irrelevant]))
+    payloads = []
+
+    def ask(text, *_):
+        payloads.append(json.loads(text))
+        return {'leads': [{'page': 0, 'name': 'Acme', 'product': 'AX-42',
+                           'role': 'manufacturer', 'quote': 'made up capability'},
+                          {'page': 0, 'name': 'Acme', 'product': 'AX-42', 'role': 'manufacturer',
+                           'quote': 'Acme manufactures AX-42.', 'minQty': 100,
+                           'minQuote': 'Minimum order 100 sets.'}],
+                'prices': [{'page': 0, 'id': '0', 'spec': 'AX-42', 'quote': '100-199 sets USD 10.00 per set.'}]}
+
+    with caplog.at_level(logging.INFO, logger=metrics.logger.name):
+        result = discovery.discover(sourcing.Brief(product='AX-42', role='manufacturer', batchQty=20, unit='套'),
+                                    'dispenser', [], None, ask)
+    compact, = payloads
+    assert compact['zhihu'] == []
+    assert len(compact['pages'][0]['excerpt']) < len(page['excerpt'])
+    assert len(result['records']) == 1 and result['records'][0]['moq'] == 100
+    assert result['matches'][0]['conflict']
+    assert result['supplierPrices'][result['records'][0]['id']][0]['maxQty'] == 199
+    counts = metrics.summarize(metrics.events_from_lines(caplog.messages))['applicationCache']['webSourcePacks']
+    assert counts['requests'] == 1 and counts['packedSourceBytes'] < counts['originalSourceBytes']
+
+
+def test_reference_prefilter_keeps_title_and_original_quote_context():
+    post = {'title': 'Industrial', 'excerpt': 'PC manufacturer with quality control. OEM follow-up.'}
+    assert discovery.relevant_reference(post, 'Industrial PC')
+    assert not discovery.relevant_reference(post, 'CNC enclosure')
 
 
 @pytest.mark.parametrize('failure', ['constructor', 'http', 'output', 'usage', 'fenced', 'empty'])
