@@ -244,16 +244,25 @@ def read_search_result(raw: dict) -> SearchResult:
 
 
 def mark_first_choice(candidates, brief, discovered):
-    if not brief.batchQty or not brief.product or not brief.unit:
+    if not brief.product:
         return
-    storefronts = {item["id"] for item in discovered if item["sourceType"] == "供应商店铺页"}
-    eligible = [row for row in candidates if row.get("minimum") and not row.get("conflict")
+    storefronts = {item["id"] for item in discovered if item.get("sourceType") == "供应商店铺页"}
+    grounded = [row for row in candidates if not row.get("conflict")
                 and row["matchedProducts"] and row["id"] not in storefronts]
-    if len(eligible) != 1:
+    if not grounded:
         return
-    first = eligible[0]
-    first["firstChoice"] = (f"匹配{first['matchedProducts'][0]}；公开起订量为 "
-                            f"{first['minimum']} {brief.unit}，覆盖本轮 {brief.batchQty} {brief.unit}。")
+    eligible = [row for row in grounded if row.get("minimum")] if brief.batchQty and brief.unit else []
+    first = (eligible or grounded)[0]
+    evidence = f"公开资料列有{first['matchedProducts'][0]}相关能力。"
+    if first in eligible:
+        order = f"公开起订量为 {first['minimum']} {brief.unit}，覆盖本轮 {brief.batchQty} {brief.unit}。"
+        if len(eligible) == 1:
+            first["firstChoice"] = evidence + order
+    elif brief.batchQty and brief.unit:
+        order = f"能否承接首批 {brief.batchQty} {brief.unit} 待厂商确认。"
+    else:
+        order = "请补充首批数量和单位，再向厂商核对起订条件。"
+    first["inquiryLead"] = evidence + order
     candidates.remove(first)
     candidates.insert(0, first)
 
@@ -385,7 +394,16 @@ def analyze_catalog(payload: AnalysisInput, records: list[dict], settings: Setti
         ids = output["order"]
         if not isinstance(ids, list) or len(ids) != len(by_id) or set(ids) != set(by_id):
             raise ValueError("Unrecognized candidate order")
-        return ok({"mode": "deepseek", "candidates": [by_id[id_] for id_ in ids]})
+        ranked = [by_id[id_] for id_ in ids]
+        if guest:
+            catalog = {row["id"]: row for row in records}
+            for row in ranked:
+                factory = catalog[row["id"]]
+                minimum = factory["moq"] if payload.brief.unit == factory["unit"] else None
+                if minimum and payload.brief.batchQty:
+                    row.update(minimum=minimum, conflict=payload.brief.batchQty < minimum)
+            mark_first_choice(ranked, payload.brief, records)
+        return ok({"mode": "deepseek", "candidates": ranked})
     except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError):
         return ok({"mode": "rules", "candidates": results})
 

@@ -209,3 +209,21 @@ def test_first_choice_tracks_order_and_suppresses_ties():
         sourcing.mark_first_choice(rows, brief, [])
         assert bool(rows[0].get("firstChoice")) == expected
         assert not rows[1].get("firstChoice")
+
+
+def test_inquiry_lead_without_moq_excludes_conflict_and_unverified_storefront():
+    brief = sourcing.Brief(product="主板", batchQty=20, unit="块")
+    rows = [
+        {"id": "conflict", "matchedProducts": ["主板"], "minimum": 50, "conflict": True},
+        {"id": "store", "matchedProducts": ["主板"]},
+        {"id": "factory", "matchedProducts": ["工业主板"]},
+    ]
+    storefronts = [{"id": "store", "sourceType": "供应商店铺页"}]
+    sourcing.mark_first_choice(rows, brief, storefronts)
+    assert rows[0]["id"] == "factory"
+    assert "20 块" in rows[0]["inquiryLead"]
+    assert "待厂商确认" in rows[0]["inquiryLead"]
+    assert not any(row.get("firstChoice") for row in rows)
+    remaining = rows[1:]
+    sourcing.mark_first_choice(remaining, brief, storefronts)
+    assert not any(row.get("inquiryLead") for row in remaining)

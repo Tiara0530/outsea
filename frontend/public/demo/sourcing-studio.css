@@ -1,4 +1,36 @@
 /* Manufacturing procurement studio */
+#search-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding-top: 1rem;
+}
+.landing #search-navigation { display: none; }
+#search-navigation button {
+  border-color: #b1baad;
+  border-radius: 5px;
+  min-height: 44px;
+}
+.card .inquiry-pick {
+  background: #f3e3bd;
+  color: #513b16;
+}
+.card-specs {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .45rem .65rem;
+  margin: .45rem 0 .85rem;
+  font-size: .9rem;
+}
+.card-specs dt { font-weight: 700; }
+.card-specs dd { margin: 0; overflow-wrap: anywhere; }
+.card-evidence {
+  margin: .5rem 0;
+  padding: .55rem .7rem;
+  background: #eeeade;
+  overflow-wrap: anywhere;
+}
+#cards article > a { overflow-wrap: anywhere; }
 :root{--line:#263532;--blue:#194e48;--paper:#fffdf7;background:#f4f1e8;color:#20322e}
 header{border-bottom:1px solid #ccd0c4}.wordmark:before{background:conic-gradient(#dd5a34 25%,#234c45 0 75%,#ddb045 0)}
 body.landing .hero{position:relative;isolation:isolate;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:start}

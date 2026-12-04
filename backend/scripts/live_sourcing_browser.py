@@ -39,6 +39,8 @@ def exercise(page, base_url):
     assert first["candidates"]
     assert first["brief"]["product"] in page.locator("#task h2").inner_text()
     assert page.locator(".first-choice").count() <= 1
+    assert page.locator(".pick").count() == 1
+    assert page.locator(".card-specs").first.is_visible()
     revised = search(page, "只把首批数量改为20台，其余不变。")
     assert revised["brief"]["batchQty"] == 20 and revised["brief"]["sampleQty"] == 2
     assert "20" in page.locator("#terms .changed").inner_text()
@@ -93,17 +95,32 @@ def check_recommendation_ui(browser, base_url):
                    "minimum": 50, "conflict": conflict, "gaps": []}
             if not conflict:
                 row["firstChoice"] = "测试资料：公开起订量 50 台"
+            else:
+                backup = {"id": "public-asus-iot", "matchedProducts": ["工业电脑"], "matchedProcesses": [],
+                          "gaps": [], "inquiryLead": "起订量待询"}
             route.fulfill(json={"code": 0, "data": {"mode": "deepseek", "brief": {
                 "product": "工业电脑", "role": "oem", "market": "德国", "batchQty": quantity, "unit": "台"},
-                "candidates": [row], "references": []}})
+                "candidates": [row, backup] if conflict else [row], "references": []}})
         page.route("**/public/sourcing-assistant/search", answer)
         search(page, "首批100台", simulated=True)
         assert page.locator(".first-choice").count() == 1
         search(page, "改为20台", simulated=True)
         assert not page.locator(".first-choice").count()
+        assert page.get_by_text("AI 建议先询价", exact=True).is_visible()
         assert "撤下" in page.locator("#decision").inner_text()
         assert not page.locator("#references").is_visible()
-        print("固定样例通过：红标随订单撤下，空资料隐藏。", flush=True)
+        page.locator("#previous-search").click()
+        assert "100" in page.locator("#terms").inner_text()
+        assert page.locator(".first-choice").count() == 1
+        page.get_by_role("button", name="加入询价清单", exact=True).click()
+        page.locator("#search-home").click()
+        assert page.locator("#query").input_value() == ""
+        assert not page.locator("#task").is_visible()
+        assert not page.locator("#cards").is_visible()
+        assert page.locator('a[href="#basket"]').is_visible()
+        page.locator('a[href="#basket"]').click()
+        assert "Advantech" in page.locator("#comparison").inner_text()
+        print("固定样例通过：红标随订单撤下、回退恢复推荐、返回首页保留询价清单。", flush=True)
     finally:
         page.close()
 

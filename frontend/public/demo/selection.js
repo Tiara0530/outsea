@@ -22,11 +22,15 @@ let cart = [];
 let activeRequest = '';
 let detailItem = null;
 let quoteLine = null;
-let loading = false;
+let searchRequest = null;
 let revision = 0;
 let lastBrief = null;
 let pendingQuestion = '';
 let baseRecords = [];
+let references = [];
+let searchedPages = [];
+const steps = [];
+const landingPlaceholder = byId('query').placeholder;
 const reveal = () => document.body.classList.remove('landing');
 
 function element(tag, text, parent) {
@@ -90,6 +94,92 @@ function fillBrief(values) {
   for (const name of ['product','market','industry','role','batchQty','unit','sampleQty','batchDate','requirements']) {
     form.elements.namedItem(name).value = values[name] ?? '';
   }
+}
+
+function renderSources() {
+  const clarify = byId('clarify');
+  clarify.textContent = pendingQuestion;
+  clarify.hidden = !pendingQuestion;
+  const refs = byId('references');
+  const list = refs.querySelector('div');
+  list.replaceChildren();
+  for (const ref of references) {
+    sourceLink(list, ref.quote + ' — ' + ref.title, ref.url);
+    element('p', '可向厂商核实：针对上述工艺，贵司可提供哪些样品或验收记录？', list);
+  }
+  refs.hidden = !list.childElementCount;
+  const pages = byId('further-sources');
+  const sources = pages.querySelector('div');
+  sources.replaceChildren();
+  for (const page of searchedPages) sourceLink(sources, page.title, page.url);
+  pages.hidden = !sources.childElementCount;
+}
+
+function updateNavigation() {
+  byId('previous-search').disabled = !searchRequest && steps.length < 2;
+}
+
+function rememberStep(previousBrief, replace = false) {
+  const step = {lastBrief, previousBrief, industry:byId('industry').value, records, suggestions, references,
+    searchedPages, pendingQuestion, activeRequest, status:byId('status').textContent,
+    decision:byId('decision').textContent, placeholder:byId('query').placeholder};
+  if (replace) steps[steps.length - 1] = step;
+  else steps.push(step);
+  if (steps.length > 20) steps.shift();
+  updateNavigation();
+}
+
+function finishSearch(request) {
+  clearInterval(request.timer);
+  request.controls.forEach(control => control.disabled = false);
+  request.submit.textContent = 'AI 搜工厂';
+  document.body.classList.remove('searching');
+  searchRequest = null;
+  updateNavigation();
+}
+
+function navigateSearch(home) {
+  const inProgress = searchRequest;
+  if (inProgress) {
+    inProgress.controller.abort();
+    finishSearch(inProgress);
+  }
+  revision++;
+  if (home) steps.length = 0;
+  else if (!inProgress) steps.pop();
+  const step = steps.at(-1);
+  const query = byId('query');
+  query.value = '';
+  byId('scenarios').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', 'false'));
+  if (step) {
+    ({lastBrief, records, suggestions, references, searchedPages, pendingQuestion, activeRequest} = step);
+    fillBrief({...lastBrief, industry:step.industry});
+    taskSummary(lastBrief, step.previousBrief);
+    byId('decision').textContent = step.decision;
+    byId('status').textContent = '已恢复上一轮 · ' + step.status;
+    query.placeholder = step.placeholder;
+  } else {
+    lastBrief = null;
+    records = [...baseRecords];
+    suggestions = [];
+    references = [];
+    searchedPages = [];
+    pendingQuestion = '';
+    activeRequest = '';
+    form.reset();
+    form.closest('details').open = false;
+    byId('task').hidden = true;
+    byId('status').textContent = '';
+    query.placeholder = landingPlaceholder;
+    document.body.classList.add('landing');
+  }
+  renderSources();
+  render();
+  if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+  updateNavigation();
+  if (step) byId('task-title').focus({preventScroll:true});
+  else query.focus({preventScroll:true});
+  window.scrollTo({top:0, behavior:'instant'});
 }
 
 function currentLine(item) {
@@ -197,17 +287,18 @@ function decisionNote(brief) {
   const listed = suggestions.filter(row => records.some(entry => entry.id === row.id));
   if (!listed.length) return '暂无证据充分的厂商，可补充规格再搜。';
   if (byId('cards').querySelector('.first-choice')) return '已找到有公开依据的优先询价对象。';
+  if (byId('cards').querySelector('.inquiry-pick')) return '可先询问标记的厂商，再根据起订量、规格和报价决定。';
   if (!brief.product || !brief.batchQty || !brief.unit) {
-    return '先补齐产品、首批数量和单位，才能依据公开起订量指定首选。';
+    return '补充首批数量和单位后，就能核对厂商的起订条件。';
   }
   const held = listed.filter(row => row.firstChoice);
   if (held.length) return '有优先线索，但交期、样品费等仍缺公开依据，本轮先不指定首选。';
   if (!listed.some(row => row.minimum)) {
-    return '候选厂商均未公开起订量，无法确定唯一首选；建议先向候选确认起订量、打样费和交期。';
+    return '本轮还没有可核对的公开起订量。询价时请确认起订量、打样费和交期。';
   }
   const eligible = listed.filter(row => row.minimum && !row.conflict);
   if (!eligible.length) {
-    return '当前批量低于所有候选的公开起订量，本轮不指定首选；可改为小批量试产或调整数量后再搜。';
+    return '已公开起订量的候选都高于本轮批量。可询问是否接试产小单，或补充适合小批量的工艺条件。';
   }
   if (eligible.length > 1) {
     return '有 ' + eligible.length + ' 家候选都满足公开起订条件，本轮不强行指定唯一首选；建议对比后同时向 2–3 家询价。';
@@ -221,9 +312,8 @@ function decisionNote(brief) {
 
 function render() {
   const cards = byId('cards');
-  const selection = byId('comparison');
   cards.replaceChildren();
-  selection.replaceChildren();
+  const brief = readBrief();
   if (!suggestions.length) element('p', pendingQuestion ? '请在上方搜索框补充，我们会沿用本单继续查询。' : '本轮未找到有足够资料的厂商。', cards);
   for (const row of suggestions) {
     const item = records.find(entry => entry.id === row.id);
@@ -231,20 +321,41 @@ function render() {
     const card = element('article', '', cards);
     card.className = 'card';
     card.dataset.capability = item.id;
-    if (row.firstChoice && !conditionChecks(item, readBrief()).some(c => !c.supported)) {
+    const checks = conditionChecks(item, brief);
+    if (row.firstChoice && !checks.some(c => !c.supported)) {
       card.classList.add('first-choice');
       element('strong', 'AI 首选 · 建议先询价', card).className = 'pick';
       element('p', row.firstChoice, card);
+    } else if (row.inquiryLead) {
+      element('strong', 'AI 建议先询价', card).className = 'pick inquiry-pick';
+      element('p', row.inquiryLead, card);
     }
-    element('h3', (row.matchedProducts[0] || item.products[0]) + ' · ' + item.name, card);
-    element('p', roles[item.role] + ' · ' + (item.sourceType || item.industry), card);
-    element('p', '公开能力：' + [...row.matchedProducts, ...row.matchedProcesses].join('、'), card);
-    for (const c of conditionChecks(item, readBrief())) element('p', c.label + (c.supported ? ' · 公开资料提及' : ' · 待厂商举证'), card);
-    element('p', inquiryQuestion(item, readBrief(), row), card).className = 'ask';
+    element('h3', item.name, card);
+    element('p', roles[item.role] + ' · ' + (item.sourceType || item.industry), card).className = 'signal';
+    const specs = element('dl', '', card);
+    specs.className = 'card-specs';
+    const products = item.products.join('、');
+    const match = [...row.matchedProducts, ...row.matchedProcesses].join('、');
+    for (const [label, value] of [
+      ['公开产品', products],
+      ['本单匹配', match !== products ? match : null],
+      ['加工与服务', item.processes.join('、') || '以原文列明的能力为准'],
+      ['公开起订量', item.moq ? item.moq + ' ' + item.unit : row.minimum ? row.minimum + ' ' + brief.unit : '待询'],
+      ['打样周期', item.sampleDays ? item.sampleDays + ' 天（以本单答复为准）' : '待询'],
+      ['公开产能', item.capacity],
+    ]) {
+      if (!value) continue;
+      element('dt', label, specs);
+      element('dd', value, specs);
+    }
+    for (const c of checks) element('p', c.label + (c.supported ? ' · 公开资料提及' : ' · 待厂商举证'), card);
+    if (item.evidence) element('blockquote', item.evidence, card).className = 'card-evidence';
+    sourceLink(card, (item.source || '公开资料') + ' ↗', item.sourceUrl);
+    element('p', inquiryQuestion(item, brief, row), card).className = 'ask';
     if (row.gaps.length) element('p', row.gaps.join(' · '), card);
     if (row.recommendation) sourceLink(card, '知乎推荐 · ' + row.recommendation.target, row.recommendation.url);
     if (row.conflict) element('strong', '当前批量与公开起订条件有冲突', card).className = 'flag';
-    else if (row.minimum) element('p', '符合公开起订门槛：' + row.minimum + ' ' + readBrief().unit, card);
+    else if (row.minimum) element('p', '本轮批量达到公开起订门槛', card);
     const actions = element('div', '', card);
     actions.className = 'actions';
     element('button', '查看厂商详情', actions).addEventListener('click', () => showDetail(item));
@@ -258,6 +369,7 @@ function render() {
 
 function renderComparison() {
   const box = byId('comparison');
+  document.body.classList.toggle('has-cart', cart.length > 0);
   box.replaceChildren();
   byId('download').disabled = !cart.length;
   if (!cart.length) { element('p', '打开厂商详情，把想问价或打样的厂家加入这里。', box); return; }
@@ -285,19 +397,26 @@ function renderComparison() {
 async function analyze(useAI) {
   const id = ++revision;
   const brief = readBrief();
+  const previous = lastBrief;
   const industry = byId('industry').value;
   byId('results-title').textContent = '候选厂商';
-  taskSummary(brief, lastBrief);
+  taskSummary(brief, previous);
   lastBrief = brief;
+  pendingQuestion = '';
+  references = [];
+  searchedPages = [];
+  renderSources();
+  byId('query').placeholder = '继续调整数量或规格，也可以输入新的采购需求';
   byId('decision').textContent = '按简报筛选目录厂商';
-  for (const section of ['references','further-sources','clarify']) byId(section).hidden = true;
   suggestions = analyzeRules(records, brief, industry);
   render();
   byId('status').textContent = '已按公开资料和合作方式筛选。';
+  rememberStep(previous);
   if (!useAI || !suggestions.length) return;
   byId('status').textContent = '正在请求 DeepSeek 排序…';
   try {
     const response = await fetch('/api/v1/public/sourcing-assistant/analyze', {
+      signal: AbortSignal.timeout(120000),
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ brief, industry, demo: false, useAI: true }),
     });
@@ -312,9 +431,12 @@ async function analyze(useAI) {
     const ordered = result.data.candidates.filter(row => onPage.has(row.id));
     if (ordered.length) suggestions = ordered;
     render();
+    byId('decision').textContent = decisionNote(brief);
     byId('status').textContent = 'DeepSeek 已根据目录调整候选顺序。';
   } catch {
     if (id === revision) byId('status').textContent = 'DeepSeek 暂不可用。当前结果来自公开目录规则，可继续选厂。';
+  } finally {
+    if (id === revision) rememberStep(previous, true);
   }
 }
 
@@ -378,13 +500,12 @@ function searchDirectory(text) {
 
 async function searchFactories() {
   const text = byId('query').value.trim();
-  if (!text || loading) return;
+  if (!text || searchRequest) return;
   reveal();
   const previous = lastBrief;
-  const priorRows = suggestions;
-  const priorRecords = records;
+  const priorRows = steps.at(-1)?.suggestions || suggestions;
+  const priorRecords = steps.at(-1)?.records || records;
   const oldPick = byId('cards').querySelector('.first-choice')?.dataset.capability;
-  loading = true;
   const submit = byId('search').querySelector('button');
   const controls = [...document.querySelectorAll('#query,#brief input,#brief select,#brief textarea,#brief button,#scenarios button'), submit];
   controls.forEach(control => control.disabled = true);
@@ -393,6 +514,9 @@ async function searchFactories() {
   document.body.classList.add('searching');
   byId('task').hidden = true;
   const timer = setInterval(() => { submit.textContent = '检索中 · ' + Math.floor((Date.now()-started)/1000) + ' 秒'; }, 1000);
+  const request = {controller:new AbortController(), controls, submit, timer};
+  searchRequest = request;
+  updateNavigation();
   const question = pendingQuestion;
   const id = ++revision;
   const status = byId('status');
@@ -404,23 +528,21 @@ async function searchFactories() {
   byId('cards').replaceChildren();
   byId('results-title').textContent = '候选厂商';
   await directoryReady;
-  if (id !== revision) { clearInterval(timer); controls.forEach(c => c.disabled = false); loading = false; submit.textContent = 'AI 搜工厂'; document.body.classList.remove('searching'); return; }
+  if (searchRequest !== request) return;
   let result;
   let note;
   try {
     const response = await fetch('/api/v1/public/sourcing-assistant/search', {
-      signal:AbortSignal.timeout(120000), method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, previous, previousQuestion:question}),
+      signal:AbortSignal.any([request.controller.signal, AbortSignal.timeout(120000)]),
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, previous, previousQuestion:question}),
     });
     if (response.status === 429) note = 'AI 调用繁忙';
     const body = await response.json();
     if (body.code === 0 && body.data?.mode === 'deepseek') result = body.data;
     else if (body.data?.mode === 'unconfigured') note = '此服务尚未配置模型';
   } catch { /* The local catalog also works when the API cannot be reached. */ }
-  clearInterval(timer);
-  controls.forEach(control => control.disabled = false);
-  loading = false;
-  submit.textContent = 'AI 搜工厂';
-  document.body.classList.remove('searching');
+  if (searchRequest !== request) return;
+  finishSearch(request);
   if (id !== revision) return;
   const live = Boolean(result);
   records = [...baseRecords, ...(result?.discovered || [])];
@@ -428,23 +550,11 @@ async function searchFactories() {
   fillBrief(result.brief);
   activeRequest = text; lastBrief = result.brief;
   pendingQuestion = result.question || '';
-  if (pendingQuestion) {
-    byId('clarify').textContent = pendingQuestion;
-    byId('clarify').hidden = false;
-  }
+  references = result.references || [];
+  searchedPages = result.searchedPages || [];
+  renderSources();
   byId('query').placeholder = pendingQuestion || '继续调整数量或规格，也可以输入新的采购需求';
   byId('query').value = live ? '' : text;
-  const refs = byId('references').querySelector('div');
-  refs.replaceChildren();
-  for (const ref of result.references || []) {
-    sourceLink(refs, ref.quote + ' — ' + ref.title, ref.url);
-    element('p', '可向厂商核实：针对上述工艺，贵司可提供哪些样品或验收记录？', refs);
-  }
-  byId('references').hidden = !refs.childElementCount;
-  const pages = byId('further-sources').querySelector('div');
-  pages.replaceChildren();
-  for (const page of result.searchedPages || []) sourceLink(pages, page.title, page.url);
-  byId('further-sources').hidden = !pages.childElementCount;
   suggestions = result.candidates.filter(row => records.some(item => row.id === item.id));
   const onlyQuantity = previous && /^(只)?(把)?(首批|首单|批量|数量|改[成为到]|降[至到])/.test(text)
     && result.brief.product === previous.product && result.brief.market === previous.market
@@ -456,7 +566,7 @@ async function searchFactories() {
       if (!factory || urls.has(factory.sourceUrl) || suggestions.some(r => r.id === old.id)) continue;
       if (!records.some(f => f.id === factory.id)) records.push(factory);
       const conflict = !!old.minimum && result.brief.batchQty < old.minimum;
-      suggestions.push({...old, firstChoice:null, conflict, gaps:[conflict ? '本轮数量低于已知起订量' :
+      suggestions.push({...old, firstChoice:null, inquiryLead:null, conflict, gaps:[conflict ? '本轮数量低于已知起订量' :
         '上轮候选，本轮未重新检出；请确认能否承接新数量']});
       urls.add(factory.sourceUrl);
     }
@@ -474,6 +584,7 @@ async function searchFactories() {
     status.textContent += result.sources.web === 'unavailable' ? ' 全网检索暂不可用。' : ' 已检索公开网页。';
     if (result.sources.assessment === 'unavailable') status.textContent += ' 本轮新增线索未完成核实。';
   }
+  rememberStep(previous);
 }
 
 async function start() {
@@ -491,22 +602,22 @@ async function start() {
     for (const industry of new Set(records.map(item => item.industry))) element('option', industry, byId('industry'));
     scenarios.forEach(([name], index) => {
       const button = element('button', name, byId('scenarios'));
-      button.addEventListener('click', () => { if (!loading) useScenario(index); });
+      button.addEventListener('click', () => { if (!searchRequest) useScenario(index); });
     });
     try {
       const saved = JSON.parse(localStorage.getItem(cartKey) || '[]');
       if (Array.isArray(saved)) cart = saved.filter(line => line && typeof line.brief?.product === 'string' &&
         (records.some(r => r.id === line.id) || (line.factory?.sourceUrl?.startsWith('https://') && Array.isArray(line.factory.products) && Array.isArray(line.factory.processes))));
-      if (cart.length) document.body.classList.add('has-cart');
     } catch { cart = []; }
     suggestions = records.map(item => ({id:item.id, matchedProducts:item.products, matchedProcesses:[], gaps:[]}));
-    if (!loading) render();
+    if (searchRequest) renderComparison();
+    else render();
     if (location.hash === '#basket') { reveal(); byId('basket').scrollIntoView(); }
   } catch { byId('status').textContent = '厂商目录暂未加载，请从站点打开此演示并刷新。'; }
 
 }
 
-form.addEventListener('submit', event => { event.preventDefault(); if (!loading && records.length) { activeRequest = ''; void analyze(true); } });
+form.addEventListener('submit', event => { event.preventDefault(); if (!searchRequest && records.length) { activeRequest = ''; void analyze(true); } });
 form.addEventListener('input', () => {
   revision += 1;
   activeRequest = '';
@@ -528,6 +639,8 @@ byId('quote-form').addEventListener('submit', event => {
   (quoteLine.quotes ||= []).push(quote); saveCart(); byId('quote-dialog').close(); renderComparison();
 });
 document.querySelector('a[href="#basket"]').addEventListener('click', reveal);
+byId('previous-search').addEventListener('click', () => navigateSearch(false));
+byId('search-home').addEventListener('click', () => navigateSearch(true));
 byId('query').addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {event.preventDefault(); byId('search').requestSubmit();}
 });
