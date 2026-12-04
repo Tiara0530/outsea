@@ -66,6 +66,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
   const [thread, setThread] = useState<ThreadRef | null>(null)
   const [paymentId, setPaymentId] = useState<string | null>(null)
   const [matchMode, setMatchMode] = useState<'factory' | 'bom'>('factory')
+  const [modePicked, setModePicked] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
@@ -96,7 +97,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
     }
   }, [currentUser.role, currentUser.id])
   useEffect(() => { void loadAll() }, [loadAll])
-  useEffect(() => { if (currentDemand) setMatchMode('bom') }, [currentDemand])
+  useEffect(() => { if (currentDemand) { setMatchMode('bom'); setModePicked(true) } }, [currentDemand])
 
 
   async function refreshOrders() {
@@ -113,6 +114,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
   function openDemand(demand: Demand | null, target: 'publish' | 'match') {
     setActionError('')
     setMatchMode('bom')
+    setModePicked(true)
     setCurrentDemand(demand)
     try {
       const key = 'outsea:editor:' + currentUser.id
@@ -195,7 +197,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
         </div>
       </header>
 
-      {currentUser.role === 'buyer' && matchMode === 'bom' && ['publish', 'match', 'connections'].includes(view) && (
+      {currentUser.role === 'buyer' && modePicked && matchMode === 'bom' && ['publish', 'match', 'connections'].includes(view) && (
         <nav className="steps">
           {STEPS.map((label, index) => (
             <button
@@ -215,6 +217,11 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
       )}
 
       <main className="content">
+        {currentUser.role === 'buyer' && modePicked && ['match', 'connections'].includes(view) && (
+          <button type="button" className="secondary-btn mode-back-bar" onClick={() => { setView('publish'); setModePicked(false) }}>
+            ← 返回匹配方式
+          </button>
+        )}
         {actionError && <div role="alert" className="error-bar">{actionError}</div>}
         {loadError && <div role="alert" className="error-bar">{loadError} <button onClick={loadAll}>重新加载</button></div>}
         {loading ? (
@@ -249,52 +256,61 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
           />
           </>
         ) : view === 'publish' ? (
-          <>
-            <section className="match-mode-picker" aria-label="选择匹配方式">
-              <button
-                type="button"
-                className={`mode-card ${matchMode === 'factory' ? 'active' : ''}`}
-                aria-pressed={matchMode === 'factory'}
-                onClick={() => { setActionError(''); setMatchMode('factory') }}
-              >
-                <strong>按工厂 / 能力匹配 <em>推荐</em></strong>
-                <span>整机代工、部件制造、定制服务商；发送生产询价，答复后生成生产意向单。</span>
-              </button>
-              <button
-                type="button"
-                className={`mode-card ${matchMode === 'bom' ? 'active' : ''}`}
-                aria-pressed={matchMode === 'bom'}
-                onClick={() => { setActionError(''); setMatchMode('bom') }}
-              >
-                <strong>按 BOM 匹配部件</strong>
-                <span>按品类和规格匹配现有供应商报价，生成配件采购意向单。</span>
-              </button>
+          !modePicked ? (
+            <section className="card mode-chooser">
+              <h2>选择匹配方式</h2>
+              <p className="hint">两种方式对应不同的数据和后续流程；选定后可随时返回切换。</p>
+              <div className="match-mode-picker" aria-label="选择匹配方式">
+                <button
+                  type="button"
+                  className="mode-card"
+                  onClick={() => { setActionError(''); setMatchMode('factory'); setModePicked(true) }}
+                >
+                  <strong>按工厂 / 能力匹配 <em>推荐</em></strong>
+                  <span>整机代工、部件制造、定制服务商；发送生产询价，答复后生成生产意向单。</span>
+                </button>
+                <button
+                  type="button"
+                  className="mode-card"
+                  onClick={() => { setActionError(''); setMatchMode('bom'); setModePicked(true) }}
+                >
+                  <strong>按 BOM 匹配部件</strong>
+                  <span>按品类和规格匹配现有供应商报价，生成配件采购意向单。</span>
+                </button>
+              </div>
             </section>
+          ) : (
+            <>
+              <div className="mode-current">
+                <button type="button" className="back-link" onClick={() => setModePicked(false)}>← 返回匹配方式</button>
+                <span>当前：{matchMode === 'factory' ? '按工厂 / 能力匹配' : '按 BOM 匹配部件'}</span>
+              </div>
 
-            {matchMode === 'factory' ? (
-              <SourcingWorkspace userId={currentUser.id} />
-            ) : (
-              <section className="card legacy-bom">
-                <div className="legacy-bom-head">
-                  <div>
-                    <h2>配件采购需求</h2>
-                    <p className="hint">
-                      填写产品与各品类规格，按品类匹配现有供应商报价；发布后进入配件匹配与意向单。
-                    </p>
+              {matchMode === 'factory' ? (
+                <SourcingWorkspace userId={currentUser.id} />
+              ) : (
+                <section className="card legacy-bom">
+                  <div className="legacy-bom-head">
+                    <div>
+                      <h2>配件采购需求</h2>
+                      <p className="hint">
+                        填写产品与各品类规格，按品类匹配现有供应商报价；发布后进入配件匹配与意向单。
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <p>已有 {connections.length} 张配件采购意向单。 <button className="secondary-btn" onClick={() => setView('connections')}>查看采购记录</button></p>
-                <button className="secondary-btn" disabled={!currentDemand} onClick={() => openDemand(null, 'publish')}>新建需求</button>
-                {demands.map(demand => <div className="received-row" key={demand.id}>
-                  <span>{demand.product} × {demand.quantity} · {demand.id}</span>
-                  <button className="secondary-btn" onClick={() => openDemand(demand, 'publish')}>修改</button>
-                  <button className="secondary-btn" onClick={() => openDemand(demand, 'match')}>查看匹配</button>
-                </div>)}
-                <BuyerHome key={currentDemand?.id ?? 'new'} editing={!!currentDemand}
-                  initial={currentDemand ?? { ...DEMAND_JIA, buyerId: currentUser.id }} onPublish={handlePublish} />
-              </section>
-            )}
-          </>
+                  <p>已有 {connections.length} 张配件采购意向单。 <button className="secondary-btn" onClick={() => setView('connections')}>查看采购记录</button></p>
+                  <button className="secondary-btn" disabled={!currentDemand} onClick={() => openDemand(null, 'publish')}>新建需求</button>
+                  {demands.map(demand => <div className="received-row" key={demand.id}>
+                    <span>{demand.product} × {demand.quantity} · {demand.id}</span>
+                    <button className="secondary-btn" onClick={() => openDemand(demand, 'publish')}>修改</button>
+                    <button className="secondary-btn" onClick={() => openDemand(demand, 'match')}>查看匹配</button>
+                  </div>)}
+                  <BuyerHome key={currentDemand?.id ?? 'new'} editing={!!currentDemand}
+                    initial={currentDemand ?? { ...DEMAND_JIA, buyerId: currentUser.id }} onPublish={handlePublish} />
+                </section>
+              )}
+            </>
+          )
         ) : view === 'match' && currentDemand ? (
           <MatchResult key={currentDemand.id} demand={currentDemand}
             onBack={() => setView('publish')} onConnect={handleConnect} />
