@@ -65,73 +65,64 @@ export default function BuyerHome({ initial, editing, onPublish }: Props) {
   }
 
   return (
-    <div className="page">
+    <div className="legacy-bom-form">
       <div className="demo-tip">
-        {editing ? `编辑需求 ${initial.id}` : '新建采购需求 · 已预填 100 台主机的演示样例'}
+        {editing ? `编辑需求 ${initial.id}` : '新建配件采购需求 · 已预填 100 台主机的演示样例'}
       </div>
 
       <p className="draft-status" role="status">{draftStatus}</p>
-      <fieldset className="form-grid draft-fields" disabled={submitting}>
-        <section className="card">
-          <h2>需求信息</h2>
-          <label className="field">
-            <span>产品名称 *</span>
-            <input value={product} onChange={(e) => edit({ product: e.target.value })} placeholder="如：主机" />
-          </label>
-          <label className="field">
-            <span>需求方标识（当前账号）</span>
-            <input value={initial.buyerId} readOnly className="readonly" />
-          </label>
-          <div className="field-row">
-            <label className="field">
-              <span>采购数量 *</span>
-              <input type="number" value={form.quantity} onChange={(e) => edit({ quantity: e.target.value })} />
-            </label>
-            <label className="field">
-              <span>总预算（元）*</span>
-              <input type="number" value={form.budget} onChange={(e) => edit({ budget: e.target.value })} />
-            </label>
-          </div>
-          <div className="field-row">
-            <label className="field">
-              <span>交期截止日</span>
-              <input type="date" value={deadline} onChange={(e) => edit({ deadline: e.target.value })} />
-            </label>
-            <label className="field">
-              <span>收货地</span>
-              <input value={deliveryAddress} onChange={(e) => edit({ deliveryAddress: e.target.value })} placeholder="如：德国柏林" />
-            </label>
-          </div>
-        </section>
-
-        <section className="card">
-          <h2>品类与规格要求 *</h2>
-          <p className="hint">规格关键字用空格分隔，匹配时要求供给规格包含全部关键字（兼容性硬门槛）。</p>
-          <div className="component-rows">
-            {rows.map((r, i) => (
-              <div className="component-row" key={i}>
-                <input
-                  className="cat-input"
-                  value={r.category}
-                  onChange={(e) => updateRow(i, { category: e.target.value })}
-                  placeholder="品类，如 主板"
-                />
-                <input
-                  value={r.spec}
-                  onChange={(e) => updateRow(i, { spec: e.target.value })}
-                  placeholder="规格关键字，如 ATX"
-                />
-                <button className="icon-btn" title="删除该品类" onClick={() => edit({ rows: rows.filter((_, idx) => idx !== i) })}>
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-          <button className="secondary-btn" onClick={() => edit({ rows: [...rows, { category: '', spec: '' }] })}>
-            + 添加品类
-          </button>
-        </section>
+      <fieldset className="sourcing-fields legacy-fields" disabled={submitting}>
+        <label className="field">
+          <span>产品名称 *</span>
+          <input value={product} onChange={(e) => edit({ product: e.target.value })} placeholder="如：主机" />
+        </label>
+        <label className="field">
+          <span>采购数量 *</span>
+          <input type="number" value={form.quantity} onChange={(e) => edit({ quantity: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>总预算（元）*</span>
+          <input type="number" value={form.budget} onChange={(e) => edit({ budget: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>交期截止日</span>
+          <input type="date" value={deadline} onChange={(e) => edit({ deadline: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>收货地</span>
+          <input value={deliveryAddress} onChange={(e) => edit({ deliveryAddress: e.target.value })} placeholder="如：德国柏林" />
+        </label>
+        <label className="field">
+          <span>需求方标识（当前账号）</span>
+          <input value={initial.buyerId} readOnly className="readonly" />
+        </label>
       </fieldset>
+
+      <h3>品类与规格要求 *</h3>
+      <p className="hint">规格关键字用空格分隔，匹配时要求供给规格包含全部关键字（兼容性硬门槛）。</p>
+      <div className="component-rows">
+        {rows.map((r, i) => (
+          <div className="component-row" key={i}>
+            <input
+              className="cat-input"
+              value={r.category}
+              onChange={(e) => updateRow(i, { category: e.target.value })}
+              placeholder="品类，如 主板"
+            />
+            <input
+              value={r.spec}
+              onChange={(e) => updateRow(i, { spec: e.target.value })}
+              placeholder="规格关键字，如 ATX"
+            />
+            <button className="icon-btn" title="删除该品类" onClick={() => edit({ rows: rows.filter((_, idx) => idx !== i) })}>
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+      <button className="secondary-btn" onClick={() => edit({ rows: [...rows, { category: '', spec: '' }] })}>
+        + 添加品类
+      </button>
 
       {error && <div className="error-bar">{error}</div>}
 

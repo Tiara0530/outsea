@@ -234,6 +234,12 @@ export function SourcingWorkspace({ userId }: { userId: string }) {
       </div>
       <label className="field">规格、包装、贴牌及待确认事项<textarea maxLength={2400} value={brief.requirements} onChange={e => edit('requirements', e.target.value)} /></label>
       {!ready && selected.length > 0 && <p className="hint">站内发送需要已接入的供应商，并核对合作方式、数量和单位。公开资料里的候选可下载询价草稿，再通过资料来源联系。</p>}
+      {!brief.product.trim() && <p className="hint">填写产品后才能分析候选。</p>}
+      {brief.product.trim() && !brief.role && (
+        <p className="hint" role="status">
+          请先选择合作方式（整机/成品代工、来图/来样加工、定制服务商或现货供货），再点「分析并比较候选」。
+        </p>
+      )}
       <div className="sourcing-actions">
         <button type="button" className="primary-btn" disabled={!!busy || !brief.product.trim() || !brief.role} onClick={() => void run('analysis', analyzeFactories)}>
           {busy === 'analysis' ? '正在分析…' : '分析并比较候选'}

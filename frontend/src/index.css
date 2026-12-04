@@ -1127,6 +1127,14 @@ section.login-card {
 .sourcing-table td:first-child { min-width: 11rem; }
 .sourcing-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.legacy-bom-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.legacy-bom-head h2 { margin: 0 0 6px; }
+.legacy-bom-head .hint { margin: 0 0 12px; }
+.legacy-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.legacy-fields .field { margin-bottom: 0; }
+.legacy-bom-form h3 { margin-block: 1rem .5rem; }
+.legacy-bom-form .action-bar { margin-top: 1rem; }
+
 body{background:#f4f1e8;color:#20322e}.topbar{border-bottom:1px solid #b3bdae}
 .app{accent-color:#194e48}.app h1,.app h2{letter-spacing:-.035em}
 @media(prefers-reduced-motion:no-preference){.app main{animation:workspace-in .28s ease-out}@keyframes workspace-in{from{opacity:.5;transform:translateY(4px)}}}

@@ -65,6 +65,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
   const [currentDemand, setCurrentDemand] = useState<Demand | null>(null)
   const [thread, setThread] = useState<ThreadRef | null>(null)
   const [paymentId, setPaymentId] = useState<string | null>(null)
+  const [legacyOpen, setLegacyOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
@@ -95,6 +96,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
     }
   }, [currentUser.role, currentUser.id])
   useEffect(() => { void loadAll() }, [loadAll])
+  useEffect(() => { if (currentDemand) setLegacyOpen(true) }, [currentDemand])
 
 
   async function refreshOrders() {
@@ -248,18 +250,32 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
         ) : view === 'publish' ? (
           <>
             <SourcingWorkspace userId={currentUser.id} />
-            <section className="card">
-              <h2>配件采购需求</h2>
+            <section className="card legacy-bom">
+              <div className="legacy-bom-head">
+                <div>
+                  <h2>配件采购（BOM 匹配，旧版）</h2>
+                  <p className="hint">
+                    按品类和规格匹配现有供应商报价。找工厂、代工、打样或整机生产，请使用上方的「生产需求」。
+                  </p>
+                </div>
+                <button className="secondary-btn" aria-expanded={legacyOpen} onClick={() => setLegacyOpen(value => !value)}>
+                  {legacyOpen ? '收起旧版' : '展开旧版'}
+                </button>
+              </div>
               <p>已有 {connections.length} 张配件采购意向单。 <button className="secondary-btn" onClick={() => setView('connections')}>查看采购记录</button></p>
-              <button className="secondary-btn" disabled={!currentDemand} onClick={() => openDemand(null, 'publish')}>新建需求</button>
-              {demands.map(demand => <div className="received-row" key={demand.id}>
-                <span>{demand.product} × {demand.quantity} · {demand.id}</span>
-                <button className="secondary-btn" onClick={() => openDemand(demand, 'publish')}>修改</button>
-                <button className="secondary-btn" onClick={() => openDemand(demand, 'match')}>查看匹配</button>
-              </div>)}
+              {legacyOpen && (
+                <>
+                  <button className="secondary-btn" disabled={!currentDemand} onClick={() => openDemand(null, 'publish')}>新建需求</button>
+                  {demands.map(demand => <div className="received-row" key={demand.id}>
+                    <span>{demand.product} × {demand.quantity} · {demand.id}</span>
+                    <button className="secondary-btn" onClick={() => openDemand(demand, 'publish')}>修改</button>
+                    <button className="secondary-btn" onClick={() => openDemand(demand, 'match')}>查看匹配</button>
+                  </div>)}
+                  <BuyerHome key={currentDemand?.id ?? 'new'} editing={!!currentDemand}
+                    initial={currentDemand ?? { ...DEMAND_JIA, buyerId: currentUser.id }} onPublish={handlePublish} />
+                </>
+              )}
             </section>
-            <BuyerHome key={currentDemand?.id ?? 'new'} editing={!!currentDemand}
-              initial={currentDemand ?? { ...DEMAND_JIA, buyerId: currentUser.id }} onPublish={handlePublish} />
           </>
         ) : view === 'match' && currentDemand ? (
           <MatchResult key={currentDemand.id} demand={currentDemand}
