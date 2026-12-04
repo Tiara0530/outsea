@@ -10,7 +10,7 @@ export interface DemandForm {
 }
 
 export function draftKey(buyer: string, demand: string | null) {
-  return 'outsea:draft:v1:' + JSON.stringify([buyer, demand])
+  return 'outsea:draft:v2:' + JSON.stringify([buyer, demand])
 }
 
 export function initialForm(demand: Demand): DemandForm {
@@ -18,6 +18,13 @@ export function initialForm(demand: Demand): DemandForm {
     product: demand.product, quantity: String(demand.quantity), budget: String(demand.budget),
     deadline: demand.deadline, deliveryAddress: demand.deliveryAddress,
     rows: Object.entries(demand.components).map(([category, spec]) => ({ category, spec })),
+  }
+}
+
+export function blankForm(): DemandForm {
+  return {
+    product: '', quantity: '', budget: '', deadline: '', deliveryAddress: '',
+    rows: [{ category: '', spec: '' }],
   }
 }
 

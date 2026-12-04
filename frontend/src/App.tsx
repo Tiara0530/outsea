@@ -7,7 +7,7 @@ import Connections from './pages/Connections'
 import Messages from './pages/Messages'
 import Payment from './pages/Payment'
 import { SourcingWorkspace, SupplierInquiries } from './pages/Sourcing'
-import { DEMAND_JIA } from './mock/data'
+import { BLANK_DEMAND } from './mock/data'
 import { api, ApiError, SESSION_EXPIRED } from './api/client'
 import type { DemandInput, RegisterInput, SupplyInput } from './api/client'
 import type { Connection, Demand, Supply, ThreadRef, User } from './types'
@@ -306,7 +306,7 @@ function Workspace({ currentUser, onLogout }: { currentUser: User; onLogout: () 
                     <button className="secondary-btn" onClick={() => openDemand(demand, 'match')}>查看匹配</button>
                   </div>)}
                   <BuyerHome key={currentDemand?.id ?? 'new'} editing={!!currentDemand}
-                    initial={currentDemand ?? { ...DEMAND_JIA, buyerId: currentUser.id }} onPublish={handlePublish} />
+                    initial={currentDemand ?? { ...BLANK_DEMAND, buyerId: currentUser.id }} onPublish={handlePublish} />
                 </section>
               )}
             </>

@@ -170,6 +170,10 @@ button {
   font-size: 17px;
 }
 
+.demo-tip-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.demo-tip-row span { flex: 1 1 220px; }
+.demo-tip-row .secondary-btn { margin: 0; background: #fff; border-color: #c7d2fe; color: #3730a3; }
+
 .demo-tip {
   background: #eef2ff;
   border: 1px solid #e0e7ff;

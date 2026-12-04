@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { DemandInput } from '../api/client'
-import { draftKey, initialForm, readDraft } from '../lib/demandDraft'
+import { blankForm, draftKey, initialForm, readDraft } from '../lib/demandDraft'
 import type { DemandForm } from '../lib/demandDraft'
+import { DEMAND_JIA } from '../mock/data'
 import type { Demand } from '../types'
 
 interface ComponentRow {
@@ -18,7 +19,10 @@ interface Props {
 export default function BuyerHome({ initial, editing, onPublish }: Props) {
   const key = draftKey(initial.buyerId, editing ? initial.id : null)
   const [restored] = useState(() => readDraft(key))
-  const [form, setForm] = useState<DemandForm>(() => restored ?? initialForm(initial))
+  const [form, setForm] = useState<DemandForm>(() => restored ?? (
+    editing || initial.product || Object.keys(initial.components).length ? initialForm(initial) : blankForm()
+  ))
+  const [demoLoaded, setDemoLoaded] = useState(false)
   const [draftStatus, setDraftStatus] = useState(restored ? '已恢复此设备上的草稿' : '')
   const { product, deadline, deliveryAddress, rows } = form
   const quantity = Number(form.quantity), budget = Number(form.budget)
@@ -32,6 +36,19 @@ export default function BuyerHome({ initial, editing, onPublish }: Props) {
   }
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  function fillDemo() {
+    const next = initialForm({ ...DEMAND_JIA, id: editing ? initial.id : '', buyerId: initial.buyerId })
+    setForm(next)
+    setDemoLoaded(true)
+    setError('')
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+      setDraftStatus('草稿已保存在此设备')
+    } catch {
+      setDraftStatus('浏览器未能保存草稿，请在离开前发布需求')
+    }
+  }
 
   function updateRow(i: number, patch: Partial<ComponentRow>) {
     edit({ rows: rows.map((r, idx) => idx === i ? { ...r, ...patch } : r) })
@@ -66,8 +83,12 @@ export default function BuyerHome({ initial, editing, onPublish }: Props) {
 
   return (
     <div className="legacy-bom-form">
-      <div className="demo-tip">
-        {editing ? `编辑需求 ${initial.id}` : '新建配件采购需求 · 已预填 100 台主机的演示样例'}
+      <div className="demo-tip demo-tip-row">
+        <span>
+          {editing ? `编辑需求 ${initial.id}` : demoLoaded ? '已填入 100 台主机演示案例，可直接发布'
+            : '新建配件采购需求 · 可手动填写，或一键填入演示案例'}
+        </span>
+        {!editing && <button type="button" className="secondary-btn" onClick={fillDemo}>展示演示案例</button>}
       </div>
 
       <p className="draft-status" role="status">{draftStatus}</p>

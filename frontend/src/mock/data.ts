@@ -30,7 +30,19 @@ export const USERS: User[] = [
   { id: 'f', account: 'f', name: '苏州芯联微电子', role: 'supplier', detail: 'CPU · 苏州' },
 ]
 
-// 需求发布表单的预填演示数据（真实需求由后端生成）。
+// 新建需求从空白开始；演示案例由用户点「展示演示案例」显式填入。
+export const BLANK_DEMAND: Demand = {
+  id: '',
+  buyerId: '',
+  product: '',
+  components: {},
+  quantity: 0,
+  deliveryAddress: '',
+  budget: 0,
+  deadline: '',
+}
+
+// 需求发布表单的演示数据（仅用户点击「展示演示案例」时填入）。
 export const DEMAND_JIA: Demand = {
   id: 'D001',
   buyerId: 'jia',
