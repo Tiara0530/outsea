@@ -25,6 +25,7 @@ let quoteLine = null;
 let searchRequest = null;
 let revision = 0;
 let lastBrief = null;
+let searchSnapshot = null;
 let pendingQuestion = '';
 let baseRecords = [];
 let references = [];
@@ -127,7 +128,7 @@ function updateNavigation() {
 
 function rememberStep(previousBrief, replace = false) {
   const step = {lastBrief, previousBrief, industry:byId('industry').value, records, suggestions, references,
-    searchedPages, marketPrices, pendingQuestion, activeRequest, status:byId('status').textContent,
+    searchedPages, marketPrices, pendingQuestion, searchSnapshot, activeRequest, status:byId('status').textContent,
     decision:byId('decision').textContent, placeholder:byId('query').placeholder};
   if (replace) steps[steps.length - 1] = step;
   else steps.push(step);
@@ -158,7 +159,7 @@ function navigateSearch(home) {
   query.value = '';
   byId('scenarios').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', 'false'));
   if (step) {
-    ({lastBrief, records, suggestions, references, searchedPages, marketPrices, pendingQuestion, activeRequest} = step);
+    ({lastBrief, records, suggestions, references, searchedPages, marketPrices, pendingQuestion, searchSnapshot, activeRequest} = step);
     fillBrief({...lastBrief, industry:step.industry});
     taskSummary(lastBrief, step.previousBrief);
     byId('decision').textContent = step.decision;
@@ -166,6 +167,7 @@ function navigateSearch(home) {
     query.placeholder = step.placeholder;
   } else {
     lastBrief = null;
+    searchSnapshot = null;
     records = [...baseRecords];
     suggestions = [];
     references = [];
@@ -490,6 +492,7 @@ async function analyze(useAI) {
   byId('results-title').textContent = '候选厂商';
   taskSummary(brief, previous);
   lastBrief = brief;
+  searchSnapshot = null;
   pendingQuestion = '';
   references = [];
   searchedPages = [];
@@ -624,7 +627,8 @@ async function searchFactories() {
   try {
     const response = await fetch('/api/v1/public/sourcing-assistant/search', {
       signal:AbortSignal.any([request.controller.signal, AbortSignal.timeout(120000)]),
-      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, previous, previousQuestion:question}),
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text, previous, previousQuestion:question, previousSearch:searchSnapshot}),
     });
     if (response.status === 429) note = 'AI 调用繁忙';
     const body = await response.json();
@@ -639,6 +643,7 @@ async function searchFactories() {
   result = result || searchDirectory(previous && /^(首批|改成|改为|数量)/.test(text) ? previous.product + ' ' + previous.market + ' 打样' + (previous.sampleQty || '') + previous.unit + ' ' + text : text);
   fillBrief(result.brief);
   activeRequest = text; lastBrief = result.brief;
+  searchSnapshot = typeof result.searchSnapshot === 'string' ? result.searchSnapshot : null;
   pendingQuestion = result.question || '';
   references = result.references || [];
   searchedPages = result.searchedPages || [];
@@ -669,9 +674,11 @@ async function searchFactories() {
   byId('decision').textContent = lost ? '上轮首选已撤下：本轮批量低于其公开起订量。' : decisionNote(brief);
   const summary = [brief.market, brief.sampleQty && '打样 ' + brief.sampleQty + ' ' + brief.unit,
     brief.batchQty && '首批 ' + brief.batchQty + ' ' + brief.unit].filter(Boolean).join(' · ');
-  status.textContent = (live ? 'DeepSeek 已分析' : (note || 'AI 暂不可用') + '，已用目录关键词匹配') +
+  const sourceStatus = result.evidenceReused ? '已沿用上轮资料，按新数量重新核对' :
+    live ? 'DeepSeek 已分析' : (note || 'AI 暂不可用') + '，已用目录关键词匹配';
+  status.textContent = sourceStatus +
     ' · ' + suggestions.length + ' 家线索' + (summary ? ' · ' + summary : '') + '。';
-  if (result.sources) {
+  if (result.sources && !result.evidenceReused) {
     status.textContent += result.sources.web === 'unavailable' ? ' 全网检索暂不可用。' : ' 已检索公开网页。';
     if (result.sources.assessment === 'unavailable') status.textContent += ' 本轮新增线索未完成核实。';
   }
@@ -712,6 +719,7 @@ form.addEventListener('submit', event => { event.preventDefault(); if (!searchRe
 form.addEventListener('input', () => {
   revision += 1;
   activeRequest = '';
+  searchSnapshot = null;
   byId('task').hidden = true;
   for (const section of ['references','further-sources','clarify','market-prices']) byId(section).hidden = true;
   suggestions = [];

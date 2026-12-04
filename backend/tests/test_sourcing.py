@@ -108,11 +108,11 @@ def test_analysis_verifies_candidate_ids_and_falls_back(app, buyer, monkeypatch)
     url = "/api/v1/sourcing-assistant/analyze"
     body = {"brief": {"product": "CPU", "role": "distributor", "batchQty": 100, "unit": "件"},
             "industry": "电脑与电子", "useAI": True}
-    monkeypatch.setattr(sourcing, "deepseek_json", lambda *args: {"order": ["unknown"]})
+    monkeypatch.setattr(sourcing, "deepseek_json", lambda *args, **kwargs: {"order": ["unknown"]})
     result = buyer.post(url, json=body).json()["data"]
     assert result["mode"] == "rules"
     assert {item["id"] for item in result["candidates"]} == {"public-mouser", "public-digikey"}
-    monkeypatch.setattr(sourcing, "deepseek_json", lambda *args: {"order": ["public-digikey", "public-mouser"]})
+    monkeypatch.setattr(sourcing, "deepseek_json", lambda *args, **kwargs: {"order": ["public-digikey", "public-mouser"]})
     result = buyer.post(url, json=body).json()["data"]
     assert result["mode"] == "deepseek"
     assert [item["id"] for item in result["candidates"]] == ["public-digikey", "public-mouser"]
@@ -124,7 +124,7 @@ def test_guest_analysis_uses_only_public_records(app, client, monkeypatch):
 
     app.state.settings.deepseek_api_key = SecretStr("private-placeholder")
     monkeypatch.setattr(sourcing, "_guest_calls", deque())
-    monkeypatch.setattr(sourcing, "deepseek_json", lambda *args: {"order": ["public-digikey", "public-mouser"]})
+    monkeypatch.setattr(sourcing, "deepseek_json", lambda *args, **kwargs: {"order": ["public-digikey", "public-mouser"]})
     payload = {"brief": {"product": "CPU", "role": "distributor"}, "useAI": True, "demo": True}
     url = "/api/v1/public/sourcing-assistant/analyze"
     response = client.post(url, json=payload)
@@ -147,7 +147,8 @@ def test_guest_search_grounds_factory_details_in_public_catalog(app, client, mon
     app.state.settings.deepseek_api_key = SecretStr("placeholder")
     monkeypatch.setattr(sourcing, "_guest_calls", deque())
 
-    def reply(text, instructions, settings):
+    def reply(text, instructions, settings, **kwargs):
+        assert kwargs["phase"] == "public_directory"
         request = json.loads(text)["request"]
         return {"brief": {"product": "迷你主机", "market": "德国", "role": "oem", "sampleQty": 2,
                           "batchQty": 100 if "100" in request else 20, "unit": "台"},

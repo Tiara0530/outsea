@@ -5,58 +5,145 @@ import hashlib
 from http.client import HTTPException, HTTPSConnection
 import json
 import re
+from time import monotonic
 from urllib.parse import urlsplit
 
 from .catalog_prices import collect_prices
-from .envelope import APIError
+from .envelope import APIError, current_request_id
 from .routers.zhihu import lookup_zhihu
+from .sourcing_cache import EvidenceCache
+from .sourcing_metrics import record_search_attempt
 
 NETWORK_ERRORS = (OSError, HTTPException, ValueError, KeyError, TypeError, APIError)
 TRADE_MARKETS = {"alibaba.com", "1688.com", "made-in-china.com", "globalsources.com"}
+# Bounded per-process cache: public search text for a few minutes only.
+_web_evidence = EvidenceCache[bytes, list[dict]](capacity=256, ttl=600)
 
 
-def web_search(query, settings):
-    connection = HTTPSConnection("api.deepseek.com", timeout=12)
+class _SearchError(ValueError):
+    def __init__(self, reason: str, message: str = "Invalid search response"):
+        super().__init__(message)
+        self.reason = reason
+
+
+def _search_failure_reason(exc: Exception) -> str:
+    if isinstance(exc, _SearchError):
+        return exc.reason
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, (OSError, HTTPException)):
+        return "network"
+    return "invalid_response"
+
+
+def web_search(query, settings, *, request_id: str | None = None):
+    """Search public pages, reusing a successful short-lived result.
+
+    Empty results and failures are never cached, so the next request retries.
+    Concurrent callers of the same normalized query share one upstream call.
+    """
+    request_id = request_id or current_request_id()
+    query = " ".join(query.split())[:128]
+    cache_key = hashlib.sha256(query.encode("utf-8", "replace")).digest()
+    cached = _web_evidence.get(cache_key)
+    if cached is not None:
+        record_search_attempt(kind="web", query=query, cache="hit", status="ok", duration_ms=0,
+                              results=len(cached), request_id=request_id)
+        return cached
+
+    led: list[bool] = []
+
+    def load():
+        led.append(True)
+        started = monotonic()
+        connection = None
+        status = None
+        try:
+            connection = HTTPSConnection("api.deepseek.com", timeout=12)
+            connection.request("POST", "/v1/tools/search", json.dumps({
+                "query": query, "count": 6, "need_content": True,
+            }).encode(), {"Content-Type": "application/json",
+                          "Authorization": "Bearer " + settings.deepseek_api_key.get_secret_value()})
+            response = connection.getresponse()
+            status = response.status
+            if response.status != 200:
+                raise _SearchError(f"http_{response.status}", f"Search HTTP {response.status}")
+            try:
+                payload = json.loads(response.read(4_000_000))
+            except (ValueError, TypeError) as exc:
+                raise _SearchError("invalid_json") from exc
+            results = payload.get("results") if isinstance(payload, dict) else None
+            if not isinstance(results, list):
+                raise _SearchError("invalid_response")
+            rows = []
+            for item in results[:6]:
+                if not isinstance(item, dict):
+                    continue
+                url = item.get("url") or ""
+                parts = urlsplit(url)
+                if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+                    continue
+                rows.append({"title": str(item.get("title") or "")[:220], "url": url,
+                             "_expiresAt": started + _web_evidence.ttl,
+                             "excerpt": re.sub(r"\s+", " ", (item.get("snippet") or "") + " " +
+                                               (item.get("content") or item.get("summary") or ""))[:2500]})
+            record_search_attempt(kind="web", query=query, cache="miss", status="ok",
+                                  duration_ms=(monotonic() - started) * 1000, http=status,
+                                  results=len(rows), request_id=request_id)
+            return rows or None
+        except Exception as exc:
+            record_search_attempt(kind="web", query=query, cache="miss", status="failed",
+                                  reason=_search_failure_reason(exc),
+                                  duration_ms=(monotonic() - started) * 1000, http=status,
+                                  request_id=request_id)
+            raise
+        finally:
+            if connection is not None:
+                connection.close()
+
+    waiting = monotonic()
     try:
-        connection.request("POST", "/v1/tools/search", json.dumps({
-            "query": query[:128], "count": 6, "need_content": True,
-        }).encode(), {"Content-Type": "application/json",
-                      "Authorization": "Bearer " + settings.deepseek_api_key.get_secret_value()})
-        response = connection.getresponse()
-        if response.status != 200:
-            raise ValueError(f"Search HTTP {response.status}")
-        results = json.loads(response.read(4_000_000))["results"]
-        if not isinstance(results, list):
-            raise ValueError("Invalid search response")
-        rows = []
-        for item in results[:6]:
-            url = item.get("url") or ""
-            parts = urlsplit(url)
-            if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
-                continue
-            rows.append({"title": str(item.get("title") or "")[:220], "url": url,
-                         "excerpt": re.sub(r"\s+", " ", (item.get("snippet") or "") + " " +
-                                           (item.get("content") or item.get("summary") or ""))[:2500]})
-        return rows
-    finally:
-        connection.close()
+        rows = _web_evidence.get_or_load(cache_key, load)
+    except Exception as exc:
+        if not led:
+            record_search_attempt(kind="web", query=query, cache="wait", status="failed",
+                                  reason=_search_failure_reason(exc),
+                                  duration_ms=(monotonic() - waiting) * 1000, request_id=request_id)
+        raise
+    if not led:
+        # Another request was already loading the same key; its result was shared.
+        record_search_attempt(kind="web", query=query, cache="wait", status="ok",
+                              duration_ms=(monotonic() - waiting) * 1000,
+                              results=len(rows or []), request_id=request_id)
+    return rows or []
 
 
 def retrieve(query, product, settings):
+    request_id = current_request_id()
+
     def factories():
         try:
-            return "live", web_search(query, settings)
+            return "live", web_search(query, settings, request_id=request_id)
         except NETWORK_ERRORS:
             return "unavailable", []
 
     def references():
         if settings.zhihu_access_secret:
+            started = monotonic()
             try:
-                return "official", lookup_zhihu(product + " 厂商 打样 批量交付", settings)["sources"]
-            except NETWORK_ERRORS:
-                pass
+                sources = lookup_zhihu(product + " 厂商 打样 批量交付", settings)["sources"]
+                record_search_attempt(kind="zhihu", query=product, cache="miss", status="ok",
+                                      duration_ms=(monotonic() - started) * 1000,
+                                      results=len(sources), request_id=request_id)
+                return "official", sources
+            except NETWORK_ERRORS as exc:
+                record_search_attempt(kind="zhihu", query=product, cache="miss", status="failed",
+                                      reason=_search_failure_reason(exc),
+                                      duration_ms=(monotonic() - started) * 1000,
+                                      request_id=request_id)
         try:
-            rows = web_search("site:zhihu.com " + product + " 生产商 代工 打样 采购交付", settings)
+            rows = web_search("site:zhihu.com " + product + " 生产商 代工 打样 采购交付", settings,
+                              request_id=request_id)
             return "web", [r for r in rows if urlsplit(r["url"]).hostname in
                            {"zhihu.com", "www.zhihu.com", "zhuanlan.zhihu.com"}]
         except NETWORK_ERRORS:
@@ -64,7 +151,8 @@ def retrieve(query, product, settings):
 
     def prices():
         try:
-            return web_search(query[:85] + " B2B wholesale quantity unit price MOQ", settings)
+            return web_search(query[:85] + " B2B wholesale quantity unit price MOQ", settings,
+                              request_id=request_id)
         except NETWORK_ERRORS:
             return []
 
@@ -78,6 +166,7 @@ def retrieve(query, product, settings):
     return {"web": web_status, "zhihu": zhihu_status}, pages, refs
 
 
+
 def cited(row, quote):
     return isinstance(quote, str) and 4 <= len(quote) <= 300 and quote.casefold() in (
         row["title"] + " " + row["excerpt"]).casefold()
@@ -85,12 +174,86 @@ def cited(row, quote):
 
 PROCUREMENT = re.compile(r"打样|试产|起订|代工|量产|交期|批量|质检|替料|验厂|首件|采购合同|OEM|MOQ|lead time|pilot run", re.I)
 CONSUMER = re.compile(r"开箱|跑分|自用|个人购买|家用测评|购物攻略|unboxing", re.I)
+EVIDENCE_TERMS = re.compile(
+    r"minimum order|\bMOQ\b|起订量?|首件|\bOEM\b|\bODM\b|\bCNC\b|代工|打样|量产|"
+    r"custom|manufactur|fabricat|prototype|tolerance|公差|阳极氧化|anodi[sz]|certifi|认证|"
+    r"composition|成分报告|质检|quality control|lead time|交期|\d\s*(?:mm|毫米)|[±]|\b6061\b",
+    re.I,
+)
+_SENTENCE_SPLIT = re.compile(r"(?<=[。！？!?])\s*|(?<=\.)\s+(?=[A-Z0-9])|\n+")
+# Prioritized literal clauses. Complete source sentences are kept verbatim; the
+# model must be able to copy a MOQ, tolerance, currency/unit, quantity tier or
+# negating qualifier without us rewriting its meaning.
+_SENTENCE_TERMS = (
+    re.compile(r"minimum order|\bMOQ\b|起订量?|起批量?", re.I),
+    re.compile(r"不(?:含|包括|包含|支持|提供|接受|适用|覆盖)|\b(?:not|no|without|unless|only|except)\b|"
+               r"exclud(?:e|ing)|除外|仅", re.I),
+    re.compile(r"[±]|\btolerance\b|公差|\+/-", re.I),
+    re.compile(r"(?:US\$|USD|EUR|€|CNY|RMB|￥|¥|GBP|£)\s*\d|\d+(?:\.\d+)?\s*元", re.I),
+    re.compile(r"\d[\d,]*\s*(?:[-–—~～]|to|至)\s*\d[\d,]*\s*(?:pieces?|pcs|units?|sets?|件|套|台|片|块|个)|"
+               r"\d+\s*(?:起|以上|\+)|(?:pieces?|pcs|units?|sets?|件|套|台|片|块|个)\s*(?:minimum|起|以上)", re.I),
+    EVIDENCE_TERMS,
+)
+_MAX_COMPACT = 1600
+
+
+def evidence_sentences(text: str) -> list[str]:
+    """Split on sentence boundaries without splitting decimals or citations."""
+
+    parts = [part.strip() for part in _SENTENCE_SPLIT.split(text) if part and part.strip()]
+    sentences: list[str] = []
+    for part in parts or [text]:
+        if len(part) > 900:
+            sentences.extend(clause.strip() for clause in re.split(r"(?<=[;；])\s+", part)
+                             if clause and clause.strip())
+        else:
+            sentences.append(part)
+    return sentences
+
+
+def assessment_source(row: dict, product: str) -> dict:
+    """Compact a long page while preserving every relevant sentence verbatim."""
+
+    row = {key: value for key, value in row.items() if not key.startswith("_")}
+    excerpt = row.get("excerpt") or ""
+    if len(excerpt) <= 1100:
+        return row
+    sentences = evidence_sentences(excerpt)
+    if len(sentences) <= 1:
+        return row
+    scored: list[tuple[int, int, str]] = []
+    for index, sentence in enumerate(sentences):
+        for priority, pattern in enumerate(_SENTENCE_TERMS):
+            if pattern.search(sentence):
+                scored.append((priority, index, sentence))
+                break
+    if not scored:
+        return row
+    # Retain full adjacent sentences so a restriction is not detached from its subject.
+    chosen = {0}
+    for _, index, _ in scored:
+        chosen.update(range(max(0, index - 1), min(len(sentences), index + 2)))
+    selected = [sentence for index, sentence in enumerate(sentences) if index in chosen]
+    compact = "\n\n".join(selected)
+    if len(compact) >= len(excerpt) or len(compact) > _MAX_COMPACT:
+        return row
+    return {**row, "excerpt": compact}
+
+
+def web_order_gaps(minimum: int | None, quantity: int | None) -> list[str]:
+    if minimum and quantity and quantity < minimum:
+        return [f"首批低于公开起订量 {minimum}，需另行协商"]
+    return ["样品费、批量价与交期待厂商确认"]
+
 
 
 def discover(brief, query, local, settings, ask):
     status, pages, refs = retrieve(query, brief.product, settings)
     out = {"sources": status, "records": [], "matches": [], "references": [], "endorsements": {},
            "pages": [], "supplierPrices": {}, "marketPrices": []}
+    # A newly created snapshot cannot extend the lifetime of cached upstream evidence.
+    out["_validUntil"] = min([monotonic() + _web_evidence.ttl] +
+                             [row["_expiresAt"] for row in pages + refs if "_expiresAt" in row])
     if not pages and not refs:
         return out
     prompt = (
@@ -115,11 +278,18 @@ def discover(brief, query, local, settings, ask):
         "endorsements: only first-hand positive B2B production or procurement experiences naming the actual supplier, for the requested product from a Zhihu "
         "source; each has id (known directory ID or web page index as string), ref (zero-based index), "
         "target (supplier name or model literally present in both sources), quote (verbatim supporting "
-        "recommendation including target). Exclude consumer reviews and brand-only mentions. guidance: optional procurement lessons directly relevant to this exact product; each has ref and an exact quote about sampling, QC or production. Never include consumer advice."
+        "recommendation including target). Exclude consumer reviews and brand-only mentions. guidance: optional procurement lessons directly relevant to this exact product; each has ref and an exact quote about sampling, QC or production. Never include consumer advice. "
+        'JSON shape: {"leads":[],"endorsements":[],"guidance":[],"prices":[]}.'
     )
     try:
-        data = ask(json.dumps({"brief": brief.model_dump(mode="json"), "pages": pages,
-                               "zhihu": refs, "known": local}, ensure_ascii=False), prompt, settings)
+        # Stable prefix first: the public directory/known capabilities are the
+        # large reusable block, while this round's pages and wording move last.
+        data = ask(json.dumps({
+            "known": sorted(local, key=lambda row: row["id"]),
+            "pages": [assessment_source(page, brief.product) for page in pages],
+            "zhihu": [assessment_source(ref, brief.product) for ref in refs],
+            "brief": brief.model_dump(mode="json", exclude_defaults=True),
+        }, ensure_ascii=False, separators=(",", ":")), prompt, settings)
         created = {}
         seen = set()
         for lead in (data.get("leads") or [])[:4]:
@@ -163,9 +333,8 @@ def discover(brief, query, local, settings, ask):
             out["pages"].append({"title": page["title"], "url": page["url"]})
             conflict = bool(valid_min and brief.batchQty and brief.batchQty < minimum)
             out["matches"].append({"id": ident, "matchedProducts": [product], "matchedProcesses": [],
-                                   "conflict": conflict, "gaps": [
-                                       f"首批低于公开起订量 {minimum}，需另行协商" if conflict else
-                                       "样品费、批量价与交期待厂商确认"]})
+                                   "conflict": conflict,
+                                   "gaps": web_order_gaps(minimum if valid_min else None, brief.batchQty)})
             created[str(i)] = (ident, name)
         out["supplierPrices"], out["marketPrices"] = collect_prices(pages, data.get("prices"), local, created)
         targets = {row["id"]: (row["id"], row["name"]) for row in local}

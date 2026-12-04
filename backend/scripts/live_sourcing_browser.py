@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from urllib.request import urlopen
+from uuid import uuid4
 
 
 def search(page, text, *, simulated=False):
@@ -19,8 +20,9 @@ def search(page, text, *, simulated=False):
     body = sent.value.json()
     data = body.get("data") or {}
     assert data.get("mode") == "deepseek", f"Expected real model response; mode={data.get('mode')}, reason={data.get('reason')}, code={body.get('code')}"
-    expect(page.locator("#status")).to_contain_text("DeepSeek 已分析", timeout=12000)
-    print("模拟响应" if simulated else "真实搜索", data["brief"].get("product"), data["brief"].get("batchQty"),
+    expect(page.locator("#status")).to_contain_text("已沿用上轮资料" if data.get("evidenceReused") else "DeepSeek 已分析", timeout=12000)
+    label = "模拟响应" if simulated else "沿用上轮资料" if data.get("evidenceReused") else "真实搜索"
+    print(label, data["brief"].get("product"), data["brief"].get("batchQty"),
           data.get("sources"), "知乎文章数", len(data.get("references", [])), "有明确推荐",
           sum(bool(r.get("recommendation")) for r in data["candidates"]),
           "厂商公开价格档", sum(len(r.get("unitPrices", [])) for r in data["candidates"]),
@@ -98,8 +100,12 @@ def check_recommendation_ui(browser, base_url):
     page = browser.new_page()
     try:
         page.goto(base_url)
+        requests = []
         def answer(route):
-            quantity = 20 if "20" in route.request.post_data_json["text"] else 100
+            request = route.request.post_data_json
+            requests.append(request)
+            quantity = 20 if "20" in request["text"] else 100
+            snapshot = request.get("previousSearch") if quantity == 20 else str(uuid4())
             conflict = quantity < 50
             row = {"id": "public-advantech", "matchedProducts": ["工业电脑"], "matchedProcesses": [],
                    "minimum": 50, "conflict": conflict, "gaps": [], "unitPrices": [{
@@ -113,12 +119,17 @@ def check_recommendation_ui(browser, base_url):
                           "gaps": [], "inquiryLead": "起订量待询"}
             route.fulfill(json={"code": 0, "data": {"mode": "deepseek", "brief": {
                 "product": "工业电脑", "role": "oem", "market": "德国", "batchQty": quantity, "unit": "台"},
-                "candidates": [row, backup] if conflict else [row], "references": []}})
+                "candidates": [row, backup] if conflict else [row], "references": [],
+                "searchSnapshot": snapshot, "evidenceReused": conflict}})
         page.route("**/public/sourcing-assistant/search", answer)
-        search(page, "首批100台", simulated=True)
+        first = search(page, "首批100台", simulated=True)
         assert page.locator(".first-choice").count() == 1
         assert "参考货款 USD 8,425–USD 8,800" in page.locator("#cards .unit-price").inner_text()
-        search(page, "改为20台", simulated=True)
+        other = search(page, "新项目：另一笔工业电脑首批100台", simulated=True)
+        assert other["searchSnapshot"] != first["searchSnapshot"]
+        page.locator("#previous-search").click()
+        search(page, "首批改为20台", simulated=True)
+        assert requests[-1]["previousSearch"] == first["searchSnapshot"]
         assert not page.locator(".first-choice").count()
         assert page.get_by_text("AI 建议先询价", exact=True).is_visible()
         assert "撤下" in page.locator("#decision").inner_text()
@@ -137,6 +148,8 @@ def check_recommendation_ui(browser, base_url):
         page.locator('a[href="#basket"]').click()
         assert "Advantech" in page.locator("#comparison").inner_text()
         assert "参考 USD 8,425–USD 8,800" in page.locator("#comparison").inner_text()
+        search(page, "新项目：工业电脑首批100台", simulated=True)
+        assert requests[-1]["previousSearch"] is None and requests[-1]["previous"] is None
         assert page.locator('#comparison a[href="https://example.test/factory-price"]').is_visible()
         print("固定样例通过：单价与数量档匹配、跨档不估货款、回退恢复报价参考、询价清单保留价格来源。", flush=True)
     finally:
