@@ -9,7 +9,7 @@ import Payment from './pages/Payment'
 import { SourcingWorkspace, SupplierInquiries } from './pages/Sourcing'
 import { DEMAND_JIA } from './mock/data'
 import { api, ApiError, SESSION_EXPIRED } from './api/client'
-import type { DemandInput, SupplyInput } from './api/client'
+import type { DemandInput, RegisterInput, SupplyInput } from './api/client'
 import type { Connection, Demand, Supply, ThreadRef, User } from './types'
 
 type View = 'publish' | 'match' | 'connections' | 'home' | 'messages' | 'payment'
@@ -46,8 +46,13 @@ export default function App() {
     setError('')
     setUser(authenticated)
   }
+  async function register(payload: RegisterInput) {
+    const authenticated = await api.register(payload)
+    setError('')
+    setUser(authenticated)
+  }
   if (booting) return <div className="boot-screen">正在恢复会话…</div>
-  if (!user) return <Login serverError={error} onLogin={login} />
+  if (!user) return <Login serverError={error} onLogin={login} onRegister={register} />
   return <Workspace key={user.id} currentUser={user} onLogout={() => setUser(null)} />
 }
 

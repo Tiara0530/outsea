@@ -751,6 +751,70 @@ section.login-card {
   letter-spacing: 4px;
 }
 
+.auth-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #eef1f6;
+}
+
+.auth-tab {
+  flex: 1;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: transparent;
+  color: #4b5563;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-tab.active {
+  background: #fff;
+  color: #1f2937;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.auth-hint {
+  margin: -4px 0 12px;
+}
+
+.field select {
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 14px;
+  font-family: inherit;
+  background: #fff;
+}
+
+.field select:focus {
+  outline: 2px solid #c7d2fe;
+  border-color: #4f46e5;
+}
+
+.auth-switch {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0 0 0 4px;
+  color: #1959db;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .login-accounts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
