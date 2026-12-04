@@ -4,6 +4,7 @@ import type { Connection, ConnectionStatus, Demand, Supply, User } from '../type
 import { sumSubtotals } from '../lib/connection'
 import { supplierOrders } from '../lib/orderTools'
 import { formatMoney } from '../lib/format'
+import { supplierLabel } from '../mock/data'
 
 const EXAMPLE: SupplyInput = { category: 'CPU', specs: 'i5-13600 LGA1700', origin: '苏州', price: 200, moq: 10, stock: 100, leadTime: 9 }
 
@@ -182,7 +183,7 @@ export default function SupplierHome({ currentUser, supplies, connections, deman
             {supplies.map((s) => (
               <tr key={s.id} className={s.supplierId === currentUser.id ? 'my-row' : ''}>
                 <td data-label="编号">{s.id}</td>
-                <td data-label="供应商">{s.supplierId}</td>
+                <td data-label="供应商">{supplierLabel(s.supplierId)}</td>
                 <td data-label="品类">{s.category}</td>
                 <td data-label="规格">{s.specs}</td>
                 <td data-label="单价">¥{s.price}</td>

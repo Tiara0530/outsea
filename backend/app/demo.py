@@ -5,19 +5,19 @@ from datetime import date, timedelta
 DEMO_PASSWORD = "123456"
 
 DEMO_USERS = [
-    {"id": "jia", "account": "jia", "name": "甲", "role": "buyer", "detail": "需求方 · 采购主机"},
-    {"id": "a", "account": "a", "name": "供应商 a", "role": "supplier", "detail": "主板 · 深圳"},
-    {"id": "b", "account": "b", "name": "供应商 b", "role": "supplier", "detail": "显卡 · 东莞"},
-    {"id": "c", "account": "c", "name": "供应商 c", "role": "supplier", "detail": "CPU · 上海"},
-    {"id": "d", "account": "d", "name": "供应商 d", "role": "supplier", "detail": "电源 · 广州"},
-    {"id": "e", "account": "e", "name": "供应商 e", "role": "supplier", "detail": "内存 · 深圳"},
-    {"id": "f", "account": "f", "name": "供应商 f", "role": "supplier", "detail": "CPU · 苏州"},
+    {"id": "jia", "account": "jia", "name": "远航智能科技", "role": "buyer", "detail": "需求方 · 智能硬件品牌"},
+    {"id": "a", "account": "a", "name": "深圳华芯源科技", "role": "supplier", "detail": "主板 · 深圳"},
+    {"id": "b", "account": "b", "name": "东莞锐驰电子", "role": "supplier", "detail": "显卡 · 东莞"},
+    {"id": "c", "account": "c", "name": "上海芯合微电子", "role": "supplier", "detail": "CPU · 上海"},
+    {"id": "d", "account": "d", "name": "广州恒动电源", "role": "supplier", "detail": "电源 · 广州"},
+    {"id": "e", "account": "e", "name": "深圳宏存科技", "role": "supplier", "detail": "内存 · 深圳"},
+    {"id": "f", "account": "f", "name": "苏州芯联微电子", "role": "supplier", "detail": "CPU · 苏州"},
     # 竞品供给的归属方（演示登录列表不展示，但保证外键完整）
-    {"id": "a2", "account": "a2", "name": "供应商 a2", "role": "supplier", "detail": "主板 · 东莞"},
-    {"id": "b2", "account": "b2", "name": "供应商 b2", "role": "supplier", "detail": "显卡 · 深圳"},
-    {"id": "c2", "account": "c2", "name": "供应商 c2", "role": "supplier", "detail": "CPU · 上海"},
-    {"id": "d2", "account": "d2", "name": "供应商 d2", "role": "supplier", "detail": "电源 · 广州"},
-    {"id": "e2", "account": "e2", "name": "供应商 e2", "role": "supplier", "detail": "内存 · 深圳"},
+    {"id": "a2", "account": "a2", "name": "东莞联创电路", "role": "supplier", "detail": "主板 · 东莞"},
+    {"id": "b2", "account": "b2", "name": "深圳鹏程显卡", "role": "supplier", "detail": "显卡 · 深圳"},
+    {"id": "c2", "account": "c2", "name": "上海鼎芯电子", "role": "supplier", "detail": "CPU · 上海"},
+    {"id": "d2", "account": "d2", "name": "广州粤能电源", "role": "supplier", "detail": "电源 · 广州"},
+    {"id": "e2", "account": "e2", "name": "深圳深存科技", "role": "supplier", "detail": "内存 · 深圳"},
 ]
 
 DEMAND_JIA = {

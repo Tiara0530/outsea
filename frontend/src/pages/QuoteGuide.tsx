@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import type { ZhihuReference } from '../api/client'
 import { comparisonLabel, curatedReference, mentionsBoth, referenceQuery } from '../lib/quoteReference'
 import { formatMoney } from '../lib/format'
+import { supplierLabel } from '../mock/data'
 import { quoteSnapshot } from '../lib/purchasePlan'
 import type { Decision } from '../lib/purchasePlan'
 import type { Supply } from '../types'
@@ -63,7 +64,7 @@ function ReferencePanel({ from, to, onClose, onSave }: GuideProps & { onClose: (
   return <div className="reference-panel">
     <h4>知乎选型参考</h4>
     <dl className="reference-offers">{[from, to].map((s, i) => <div key={s.id}>
-      <dt>{i === 0 ? '当前报价' : '备选报价'} · {s.supplierId}</dt>
+      <dt>{i === 0 ? '当前报价' : '备选报价'} · {supplierLabel(s.supplierId)}</dt>
       <dd><strong>{s.specs}</strong><br />{formatMoney(s.price)} / 件 · {s.leadTime} 天交付</dd>
     </div>)}</dl>
     <form onSubmit={e => { e.preventDefault(); setSubmitted(purpose.trim()); setAttempt(n => n + 1) }}>

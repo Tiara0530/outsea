@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api/client'
 import type { ZhihuReference } from '../api/client'
-import type { Brief, Capability, FactoryAnalysis, FactoryInquiry, FactoryQuote, FactoryRole } from '../sourcing'
+import type { Brief, Capability, FactoryAnalysis, FactoryInquiry, FactoryOrder, FactoryQuote, FactoryRole } from '../sourcing'
 
 const roles: Record<FactoryRole, string> = {
   oem: '整机 / 成品代工', manufacturer: '来图 / 来样加工',
@@ -43,6 +43,17 @@ function useInquiries() {
   return { rows, setRows, error, reload }
 }
 
+function useOrders() {
+  const [rows, setRows] = useState<FactoryOrder[]>([])
+  const [error, setError] = useState('')
+  const reload = useCallback(async () => {
+    try { setRows(await api.factoryOrders()); setError('') }
+    catch (err) { setError(message(err)) }
+  }, [])
+  useEffect(() => { void reload() }, [reload])
+  return { rows, setRows, error, reload }
+}
+
 export function SourcingWorkspace({ userId }: { userId: string }) {
   const key = 'outsea:factory-brief:' + userId
   const [draft, setDraft] = useState(() => readDraft(key))
@@ -60,6 +71,7 @@ export function SourcingWorkspace({ userId }: { userId: string }) {
   const [storageError, setStorageError] = useState(false)
   const [sources, setSources] = useState<ZhihuReference[]>([])
   const inquiries = useInquiries()
+  const orders = useOrders()
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -136,6 +148,22 @@ export function SourcingWorkspace({ userId }: { userId: string }) {
   async function analyzeFactories() {
     const result = await api.analyzeFactories({ brief: requestBrief(), industry, demo: demoOnly, useAI: true })
     setAnalysis(result)
+  }
+
+  async function placeOrder(row: FactoryInquiry) {
+    await run('order', async () => {
+      const order = await api.createFactoryOrder(row.id)
+      orders.setRows(prev => [order, ...prev.filter(item => item.id !== order.id)])
+      setStatus('已生成生产意向单 ' + order.id + '，请在下方核对金额并模拟支付。')
+    })
+  }
+
+  async function payOrder(order: FactoryOrder) {
+    await run('pay', async () => {
+      const paid = await api.payFactoryOrder(order.id, '对公转账')
+      orders.setRows(prev => prev.map(item => item.id === paid.id ? paid : item))
+      setStatus('意向单 ' + paid.id + ' 已支付，流水号 ' + (paid.txnNo || '待返回') + '。')
+    })
   }
 
   function downloadBrief() {
@@ -268,36 +296,94 @@ export function SourcingWorkspace({ userId }: { userId: string }) {
       <button type="button" className="secondary-btn" onClick={() => void inquiries.reload()}>刷新厂商答复</button>
       {inquiries.error && <p role="alert">{inquiries.error}</p>}
       {!inquiries.rows.length && <p>暂无已发送的询价。</p>}
-      <InquiryRows rows={inquiries.rows} />
+      <InquiryRows rows={inquiries.rows} orders={orders.rows} onOrder={placeOrder} busy={busy} />
+
+      <h3>我的生产意向单</h3>
+      <button type="button" className="secondary-btn" onClick={() => void orders.reload()}>刷新意向单</button>
+      {orders.error && <p role="alert">{orders.error}</p>}
+      {!orders.rows.length && <p>暂无生产意向单。厂商答复报价后，可在上方按报价版本生成。</p>}
+      {orders.rows.length > 0 && <div className="sourcing-table">
+        <table>
+          <caption>报价快照与支付进度</caption>
+          <thead><tr><th>意向单与厂商</th><th>报价与金额</th><th>进度</th><th>操作</th></tr></thead>
+          <tbody>{orders.rows.map(order => <tr key={order.id}>
+            <td>
+              <strong>{order.id}</strong><br />
+              {order.factory.name}<br />
+              {order.brief.product} × {order.brief.batchQty} {order.brief.unit}
+            </td>
+            <td>
+              <div>第 {order.quote.revision} 版报价 · {order.currency}</div>
+              <div>批量单价 {order.unitPrice ?? '待询'} × {order.batchQty} = {order.subtotal?.toLocaleString() ?? '待询'}</div>
+              <div>
+                样机费 {order.quote.sampleFee == null ? '未计' : order.currency + ' ' + order.quote.sampleFee.toLocaleString()}
+                {' · '}模具费 {order.quote.toolingFee == null ? '未计' : order.currency + ' ' + order.quote.toolingFee.toLocaleString()}
+              </div>
+              <p>合计 {order.currency} {order.total?.toLocaleString() ?? '待询'}</p>
+            </td>
+            <td>
+              <div>{order.status === 'paid' ? '已支付' : '待支付'}</div>
+              <small>生成 {new Date(order.createdAt).toLocaleString()}</small>
+              {order.paidAt && <><br /><small>支付 {new Date(order.paidAt).toLocaleString()} · {order.paymentMethod}</small></>}
+              {order.txnNo && <><br /><small>流水 {order.txnNo}</small></>}
+            </td>
+            <td>
+              {order.status === 'created'
+                ? <button type="button" className="primary-btn" disabled={!!busy} onClick={() => void payOrder(order)}>
+                    {busy === 'pay' ? '支付中…' : '模拟支付'}
+                  </button>
+                : <span className="badge recommend">已支付</span>}
+            </td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
     </section>
   )
 }
 
-function InquiryRows({ rows, onReply }: { rows: FactoryInquiry[]; onReply?: (row: FactoryInquiry) => void }) {
+function InquiryRows({ rows, onReply, orders = [], onOrder, busy }: {
+  rows: FactoryInquiry[]
+  onReply?: (row: FactoryInquiry) => void
+  orders?: FactoryOrder[]
+  onOrder?: (row: FactoryInquiry) => void
+  busy?: string
+}) {
   if (!rows.length) return null
   return <div className="sourcing-table">
     <table>
       <thead><tr><th>询价与产品</th><th>生产要求</th><th>进度与报价</th></tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id}>
-        <td>{row.factory.name}{row.factory.demo ? '（演示）' : ''}<br />{row.brief.product} · {row.id}</td>
-        <td>
-          {row.brief.market && <div>目标市场 {row.brief.market}</div>}
-          <div>首批 {row.brief.batchQty} {row.brief.unit}{row.brief.batchDate ? ' · ' + row.brief.batchDate : ''}</div>
-          {row.brief.sampleQty != null && <div>样机 {row.brief.sampleQty} {row.brief.unit}{row.brief.sampleDate ? ' · ' + row.brief.sampleDate : ''}</div>}
-          <p className="sourcing-text">{row.brief.requirements}</p>
-        </td>
-        <td>{row.status === 'replied' ? '已答复' : '已发送 · 待答复'}
-          {row.quotes.length > 0 && <details><summary>报价与费用口径（{row.quotes.length} 版）</summary>{[...row.quotes].reverse().map(quote => <div key={quote.revision}>
-            <p>第 {quote.revision} 版 · {quote.currency} · {new Date(quote.at).toLocaleString()}</p>
-            <p>批量单价 {quote.unitPrice ?? '待询'} / {row.brief.unit} · 样机费用 {quote.sampleFee ?? '待询'} · 模具费 {quote.toolingFee ?? '待询'} · 交期 {quote.leadDays != null ? quote.leadDays + ' 天' : '待询'}</p>
-              {quote.unitPrice != null && row.brief.batchQty != null && <p>首批货款 {quote.currency} {(quote.unitPrice * row.brief.batchQty).toLocaleString(undefined, {maximumFractionDigits: 2})}
-                {quote.sampleFee != null && quote.toolingFee != null && <> · 含本次样机费和模具费 {quote.currency} {(quote.unitPrice * row.brief.batchQty + quote.sampleFee + quote.toolingFee).toLocaleString(undefined, {maximumFractionDigits: 2})}</>}
-                。运费与税费按报价条款确认。</p>}
-            <p className="sourcing-text">{quote.terms}</p>
-          </div>)}</details>}
-          {onReply && <QuoteForm key={row.revision} row={row} onReply={onReply} />}
-        </td>
-      </tr>)}</tbody>
+      <tbody>{rows.map(row => {
+        const latest = row.quotes[row.quotes.length - 1]
+        const order = onOrder ? orders.find(item => item.inquiryId === row.id) : undefined
+        return <tr key={row.id}>
+          <td>{row.factory.name}{row.factory.demo ? '（演示）' : ''}<br />{row.brief.product} · {row.id}</td>
+          <td>
+            {row.brief.market && <div>目标市场 {row.brief.market}</div>}
+            <div>首批 {row.brief.batchQty} {row.brief.unit}{row.brief.batchDate ? ' · ' + row.brief.batchDate : ''}</div>
+            {row.brief.sampleQty != null && <div>样机 {row.brief.sampleQty} {row.brief.unit}{row.brief.sampleDate ? ' · ' + row.brief.sampleDate : ''}</div>}
+            <p className="sourcing-text">{row.brief.requirements}</p>
+          </td>
+          <td>{row.status === 'replied' ? '已答复' : '已发送 · 待答复'}
+            {row.quotes.length > 0 && <details><summary>报价与费用口径（{row.quotes.length} 版）</summary>{[...row.quotes].reverse().map(quote => <div key={quote.revision}>
+              <p>第 {quote.revision} 版 · {quote.currency} · {new Date(quote.at).toLocaleString()}</p>
+              <p>批量单价 {quote.unitPrice ?? '待询'} / {row.brief.unit} · 样机费用 {quote.sampleFee ?? '待询'} · 模具费 {quote.toolingFee ?? '待询'} · 交期 {quote.leadDays != null ? quote.leadDays + ' 天' : '待询'}</p>
+                {quote.unitPrice != null && row.brief.batchQty != null && <p>首批货款 {quote.currency} {(quote.unitPrice * row.brief.batchQty).toLocaleString(undefined, {maximumFractionDigits: 2})}
+                  {quote.sampleFee != null && quote.toolingFee != null && <> · 含本次样机费和模具费 {quote.currency} {(quote.unitPrice * row.brief.batchQty + quote.sampleFee + quote.toolingFee).toLocaleString(undefined, {maximumFractionDigits: 2})}</>}
+                  。运费与税费按报价条款确认。</p>}
+              <p className="sourcing-text">{quote.terms}</p>
+            </div>)}</details>}
+            {onOrder && (order
+              ? <p>已生成生产意向单 <strong>{order.id}</strong> · {order.status === 'paid' ? '已支付' : '待支付'}</p>
+              : latest ? (latest.unitPrice != null
+                ? <button type="button" className="secondary-btn" disabled={!!busy} onClick={() => onOrder(row)}>
+                    {busy === 'order' ? '生成中…' : `按第 ${latest.revision} 版报价生成意向单`}
+                  </button>
+                : <p className="hint">最新报价缺少批量单价，暂不能生成意向单。</p>)
+              : null)}
+            {onReply && <QuoteForm key={row.revision} row={row} onReply={onReply} />}
+          </td>
+        </tr>
+      })}</tbody>
     </table>
   </div>
 }

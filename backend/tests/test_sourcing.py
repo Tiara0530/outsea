@@ -54,6 +54,33 @@ def test_factory_inquiries_are_scoped_and_keep_quote_versions(app, buyer, login_
     assert [item["unitPrice"] for item in updated["quotes"]] == [180, 190]
 
 
+def test_factory_order_from_latest_quote_and_mock_payment(app, buyer, supplier_a):
+    app.state.settings.seed_on_startup = True
+    base = "/api/v1/factory-inquiries"
+    brief = {"product": "贴牌台式机", "market": "德国", "role": "oem",
+             "batchQty": 100, "sampleQty": 2, "unit": "台", "requirements": "德文包装"}
+    payload = {"projectKey": str(uuid4()), "brief": brief, "capabilityIds": ["pc-a"]}
+    body = buyer.post(base, json=payload).json()
+    assert body["code"] == 0, body
+    inquiry = body["data"][0]
+    order_url = f"{base}/{inquiry['id']}/order"
+    assert buyer.post(order_url).json()["code"] == 40001
+
+    quote = {"revision": 0, "currency": "EUR", "unitPrice": 180, "sampleFee": 30,
+             "toolingFee": 100, "leadDays": 12, "terms": "100 台，含样机与模具"}
+    assert supplier_a.post(f"{base}/{inquiry['id']}/quotes", json=quote).json()["code"] == 0
+    created = buyer.post(order_url).json()["data"]
+    assert created["status"] == "created"
+    assert created["subtotal"] == 18_000 and created["total"] == 18_130
+    assert created["quote"]["revision"] == 1
+    assert buyer.post(order_url).json()["data"]["id"] == created["id"]
+    assert supplier_a.get("/api/v1/factory-orders").json()["data"][0]["id"] == created["id"]
+
+    paid = buyer.post(f"/api/v1/factory-orders/{created['id']}/pay", json={"method": "对公转账"}).json()["data"]
+    assert paid["status"] == "paid" and paid["txnNo"].startswith("PAY")
+    assert buyer.post(f"/api/v1/factory-orders/{created['id']}/pay", json={"method": "对公转账"}).json()["code"] == 40902
+
+
 def test_assistant_unconfigured_fallback_and_parsed_response(app, buyer, monkeypatch):
     body = {"text": "德国市场，先打样 2 台，量产 100 台"}
     url = "/api/v1/sourcing-assistant"

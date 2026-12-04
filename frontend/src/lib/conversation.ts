@@ -1,4 +1,5 @@
 import type { Conversation, Message, ThreadRef } from '../types'
+import { partyName } from '../mock/data'
 
 export function findConversation(
   conversations: Conversation[],
@@ -15,8 +16,8 @@ export function findConversation(
 
 export function peerLabel(role: string, conversation: Conversation): string {
   return role === 'buyer'
-    ? `供应商 ${conversation.supplierId}`
-    : `需求方 ${conversation.buyerId}`
+    ? `供应商 ${partyName(conversation.supplierId)}`
+    : `需求方 ${partyName(conversation.buyerId)}`
 }
 
 export function totalUnread(conversations: Conversation[]): number {

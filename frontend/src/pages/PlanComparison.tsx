@@ -3,6 +3,7 @@ import { formatMoney } from '../lib/format'
 import { compareLines, deliveryTransfers, isPlan, planAmount, purchaseKey, sameCategoryQuantities } from '../lib/purchasePlan'
 import type { PlanLine, PurchasePlan } from '../lib/purchasePlan'
 import { useLocalRecords } from '../lib/useLocalRecords'
+import { supplierLabel } from '../mock/data'
 
 function Line({ line }: { line?: PlanLine }) {
   return line ? <>{line.specs}<br />{line.qty} 件 × {formatMoney(line.price)} · {line.leadTime} 天</> : <>未选</>
@@ -33,7 +34,7 @@ export default function PlanComparison({ demand, current, valid }: {
       <table className="table"><thead><tr><th>品类 / 供应商</th><th>方案 A · 保存时</th><th>方案 B · 当前</th></tr></thead>
         <tbody>{compareLines(a, current).map(row => {
           const item = (row.b ?? row.a)!
-          return <tr key={row.id}><td data-label="品类 / 供应商">{item.category} · {item.supplierId} · {item.id}</td>
+          return <tr key={row.id}><td data-label="品类 / 供应商">{item.category} · {supplierLabel(item.supplierId)} · {item.id}</td>
             <td data-label="方案 A"><Line line={row.a} /></td><td data-label="方案 B"><Line line={row.b} /></td></tr>
         })}</tbody></table>
     </>}

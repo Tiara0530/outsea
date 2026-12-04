@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, ApiError } from '../api/client'
 import { connectionTotal } from '../lib/connection'
 import { formatMoney } from '../lib/format'
+import { supplierLabel } from '../mock/data'
 import type { Connection } from '../types'
 
 interface Props {
@@ -79,7 +80,7 @@ export default function Payment({ connection, onPaid, onBack }: Props) {
           <span className="hint">意向单 {connection.id}</span>
         </div>
         <p>
-          共 {items.length} 条供给 · 供应商 {[...new Set(items.map((item) => item.supplierId))].join('、')}
+          共 {items.length} 条供给 · 供应商 {[...new Set(items.map((item) => item.supplierId))].map(supplierLabel).join('、')}
         </p>
         <table className="table">
           <thead>
@@ -94,7 +95,7 @@ export default function Payment({ connection, onPaid, onBack }: Props) {
           <tbody>
             {items.map((item) => (
               <tr key={item.supplyId}>
-                <td data-label="供应商">{item.supplierId}</td>
+                <td data-label="供应商">{supplierLabel(item.supplierId)}</td>
                 <td data-label="品类">{item.category}</td>
                 <td data-label="单价">{formatMoney(item.unitPrice)}</td>
                 <td data-label="数量">{item.quantity}</td>

@@ -46,6 +46,29 @@ export interface FactoryQuote {
   terms: string
 }
 
+export interface FactoryOrder {
+  id: string
+  inquiryId: string
+  projectKey: string
+  factory: Capability
+  buyerId: string
+  supplierId: string
+  brief: FactoryInquiry['brief']
+  quote: FactoryQuote & { at: string }
+  currency: string
+  unitPrice: number | null
+  batchQty: number
+  subtotal: number | null
+  sampleFee: number | null
+  toolingFee: number | null
+  total: number | null
+  status: 'created' | 'paid'
+  createdAt: string
+  paidAt: string | null
+  paymentMethod: string | null
+  txnNo: string | null
+}
+
 export interface FactoryInquiry {
   id: string
   projectKey: string

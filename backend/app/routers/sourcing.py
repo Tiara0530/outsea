@@ -5,6 +5,7 @@ import json
 import re
 from collections import deque
 from datetime import date
+from decimal import Decimal
 from http.client import HTTPException, HTTPSConnection
 from threading import Lock
 from time import monotonic
@@ -22,7 +23,8 @@ from ..discovery import discover
 from ..deps import get_current_user, get_db, get_settings, require_buyer, require_supplier
 from ..envelope import APIError, ok
 from ..factory_catalog import Role, directory, public_catalog
-from ..models import FactoryInquiry, FactoryProject, User, utcnow
+from ..models import FactoryInquiry, FactoryOrder, FactoryProject, User, money, utcnow
+from ..schemas import PayRequest
 
 router = APIRouter(tags=["sourcing"])
 _guest_calls: deque[float] = deque()
@@ -393,6 +395,105 @@ def inquiry_out(row: FactoryInquiry) -> dict:
             "brief": row.brief, "quotes": row.quotes, "revision": row.revision,
             "createdAt": row.created_at.isoformat() + "Z",
             "status": "replied" if row.revision else "sent"}
+
+
+def order_amount(quote: dict, qty: int) -> tuple:
+    unit = quote.get("unitPrice")
+    if unit is None:
+        return None, None, None, None
+    subtotal = money(Decimal(str(unit)) * qty)
+    sample = money(quote.get("sampleFee") or 0)
+    tooling = money(quote.get("toolingFee") or 0)
+    return subtotal, sample, tooling, money(subtotal + sample + tooling)
+
+
+def order_out(row: FactoryOrder) -> dict:
+    qty = int((row.brief or {}).get("batchQty") or 0)
+    quote = row.quote or {}
+    subtotal, sample, tooling, total = order_amount(quote, qty)
+    return {
+        "id": row.id, "inquiryId": row.inquiry_id, "projectKey": row.project_key,
+        "factory": row.capability, "buyerId": row.buyer_id, "supplierId": row.supplier_id,
+        "brief": row.brief, "quote": quote, "currency": row.currency,
+        "unitPrice": quote.get("unitPrice"), "batchQty": qty,
+        "subtotal": float(subtotal) if subtotal is not None else None,
+        "sampleFee": float(sample) if sample is not None else None,
+        "toolingFee": float(tooling) if tooling is not None else None,
+        "total": float(total) if total is not None else None,
+        "status": row.status, "createdAt": row.created_at.isoformat() + "Z",
+        "paidAt": row.paid_at.isoformat() + "Z" if row.paid_at else None,
+        "paymentMethod": row.payment_method, "txnNo": row.txn_no,
+    }
+
+
+@router.post("/factory-inquiries/{inquiry_id}/order")
+def create_order(inquiry_id: str, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    require_buyer(user)
+    inquiry = db.get(FactoryInquiry, inquiry_id)
+    if inquiry is None or inquiry.buyer_id != user.id:
+        raise APIError(40401, "未找到这份询价")
+    existing = db.scalar(select(FactoryOrder).where(FactoryOrder.inquiry_id == inquiry_id))
+    if existing is not None:
+        return ok(order_out(existing))
+    if not inquiry.quotes:
+        raise APIError(40001, "厂商尚未报价")
+    quote = inquiry.quotes[-1]
+    if quote.get("unitPrice") is None:
+        raise APIError(40001, "报价缺少批量单价，暂不能生成意向单")
+    qty = int((inquiry.brief or {}).get("batchQty") or 0)
+    if qty < 1:
+        raise APIError(40001, "需求缺少首批数量")
+    _, _, _, total = order_amount(quote, qty)
+    row = FactoryOrder(
+        id="PO" + uuid4().hex[:12].upper(), inquiry_id=inquiry_id,
+        buyer_id=user.id, supplier_id=inquiry.supplier_id, project_key=inquiry.project_key,
+        capability=inquiry.capability, brief=inquiry.brief, quote=quote,
+        currency=quote["currency"], total_amount=total,
+    )
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = db.scalar(select(FactoryOrder).where(FactoryOrder.inquiry_id == inquiry_id))
+        if existing is not None:
+            return ok(order_out(existing))
+        raise
+    return ok(order_out(row))
+
+
+@router.get("/factory-orders")
+def list_orders(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    owner = FactoryOrder.buyer_id if user.role == "buyer" else FactoryOrder.supplier_id
+    rows = db.scalars(select(FactoryOrder).where(owner == user.id).order_by(FactoryOrder.created_at.desc()))
+    return ok([order_out(row) for row in rows])
+
+
+@router.get("/factory-orders/{order_id}")
+def get_order(order_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    row = db.get(FactoryOrder, order_id)
+    if row is None or user.id not in (row.buyer_id, row.supplier_id):
+        raise APIError(40401, "未找到这张意向单")
+    return ok(order_out(row))
+
+
+@router.post("/factory-orders/{order_id}/pay")
+def pay_order(order_id: str, payload: PayRequest, db: Session = Depends(get_db),
+              user: User = Depends(get_current_user)):
+    require_buyer(user)
+    row = db.get(FactoryOrder, order_id)
+    if row is None or row.buyer_id != user.id:
+        raise APIError(40401, "未找到这张意向单")
+    if row.status == "paid":
+        raise APIError(40902, "意向单已支付")
+    row.status = "paid"
+    row.paid_at = utcnow()
+    row.payment_method = payload.method
+    row.txn_no = "PAY" + uuid4().hex[:10].upper()
+    db.commit()
+    db.refresh(row)
+    return ok(order_out(row))
 
 
 @router.get("/factory-inquiries")

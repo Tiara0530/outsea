@@ -2,6 +2,7 @@ import { formatMoney, statusLabel } from '../lib/format'
 import type { Connection, Demand, User } from '../types'
 import { downloadOrder } from '../lib/orderTools'
 import { connectionTotal } from '../lib/connection'
+import { supplierLabel } from '../mock/data'
 
 interface Props {
   currentUser: User
@@ -75,7 +76,7 @@ export default function Connections({ currentUser, connections, demands, onMessa
                 {items.map((item) => (
                   <tr key={item.supplyId}>
                     <td data-label="供应商">
-                      {item.supplierId} <span className="supply-id">{item.supplyId}</span>
+                      {supplierLabel(item.supplierId)} <span className="supply-id">{item.supplyId}</span>
                     </td>
                     <td data-label="品类">{item.category}</td>
                     <td data-label="规格">{item.specs}</td>

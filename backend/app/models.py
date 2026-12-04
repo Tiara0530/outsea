@@ -186,3 +186,25 @@ class FactoryInquiry(Base):
     quotes: Mapped[list] = mapped_column(JSON, default=list)
     revision: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class FactoryOrder(Base):
+    """买家确认一版厂商报价后生成的生产意向单，金额按报价快照冻结。"""
+
+    __tablename__ = "factory_orders"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    inquiry_id: Mapped[str] = mapped_column(ForeignKey("factory_inquiries.id"), unique=True, index=True)
+    buyer_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    supplier_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    project_key: Mapped[str] = mapped_column(String(36), index=True)
+    capability: Mapped[dict] = mapped_column(JSON)
+    brief: Mapped[dict] = mapped_column(JSON)
+    quote: Mapped[dict] = mapped_column(JSON)
+    currency: Mapped[str] = mapped_column(String(8))
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=Decimal("0"))
+    status: Mapped[str] = mapped_column(String(16), default="created")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    payment_method: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    txn_no: Mapped[str | None] = mapped_column(String(64), nullable=True)

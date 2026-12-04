@@ -35,8 +35,8 @@ describe('findConversation', () => {
 
 describe('peerLabel', () => {
   it('labels the other side from each role', () => {
-    expect(peerLabel('buyer', list[0])).toBe('供应商 a')
-    expect(peerLabel('supplier', list[0])).toBe('需求方 jia')
+    expect(peerLabel('buyer', list[0])).toBe('供应商 深圳华芯源科技')
+    expect(peerLabel('supplier', list[0])).toBe('需求方 远航智能科技')
   })
 })
 

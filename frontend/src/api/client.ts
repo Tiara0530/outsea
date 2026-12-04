@@ -1,5 +1,5 @@
 import type { Connection, Conversation, Demand, MatchResult, Message, Supply, User } from '../types'
-import type { Capability, FactoryAnalysis, FactoryInquiry, FactoryQuote } from '../sourcing'
+import type { Capability, FactoryAnalysis, FactoryInquiry, FactoryOrder, FactoryQuote } from '../sourcing'
 
 const BASE = '/api/v1'
 
@@ -142,6 +142,14 @@ export const api = {
     request<FactoryInquiry[]>('/factory-inquiries', { method: 'POST', body: JSON.stringify(payload) }),
   replyToFactoryInquiry: (id: string, payload: FactoryQuote) => request<FactoryInquiry>(
     '/factory-inquiries/' + encodeURIComponent(id) + '/quotes', { method: 'POST', body: JSON.stringify(payload) },
+  ),
+  createFactoryOrder: (inquiryId: string) => request<FactoryOrder>(
+    '/factory-inquiries/' + encodeURIComponent(inquiryId) + '/order', { method: 'POST' },
+  ),
+  factoryOrders: () => request<FactoryOrder[]>('/factory-orders'),
+  payFactoryOrder: (id: string, method: string) => request<FactoryOrder>(
+    '/factory-orders/' + encodeURIComponent(id) + '/pay',
+    { method: 'POST', body: JSON.stringify({ method }) },
   ),
 
   // 匹配

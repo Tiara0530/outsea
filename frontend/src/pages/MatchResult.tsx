@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { formatMoney } from '../lib/format'
+import { supplierLabel } from '../mock/data'
 import { changeOffer, changeSkip, reconcile, recommended } from '../lib/matchSelection'
 import QuoteGuide from './QuoteGuide'
 import PlanComparison from './PlanComparison'
@@ -120,7 +121,7 @@ export default function MatchResult({ demand, onBack, onConnect }: Props) {
         {Object.values(cards.records).sort((a, b) => b.id.localeCompare(a.id)).map(card => {
           const chosen = card.chosen === card.from.id ? card.from : card.to
           return <article key={card.id}>
-            <strong>采用 {chosen.specs} · {chosen.supplierId}（{chosen.id}）</strong>
+            <strong>采用 {chosen.specs} · {supplierLabel(chosen.supplierId)}（{chosen.id}）</strong>
             {card.purpose && <p>采购用途 · {card.purpose}</p>}<p>选择理由 · {card.reason}</p>
             <p>保存时单价 · {card.from.specs}（{card.from.id}）{formatMoney(card.from.price)} / 件；
               {card.to.specs}（{card.to.id}）{formatMoney(card.to.price)} / 件</p>
@@ -163,7 +164,7 @@ export default function MatchResult({ demand, onBack, onConnect }: Props) {
               return <article key={supply.id} className={checked ? 'offer chosen' : 'offer'}>
                 <label className="offer-choice"><input type="checkbox" checked={checked} disabled={busy}
                   onChange={() => choose(changeOffer(selection, category, supply.id))} />
-                  <strong>供应商 {supply.supplierId}</strong><small>{supply.id}</small>
+                  <strong>{supplierLabel(supply.supplierId)}</strong><small>{supply.id}</small>
                   {comparison.result.recommendedGroup.includes(supply.id) && <span className="badge recommend">推荐</span>}
                 </label>
                 <p className="specs">{supply.specs}</p>
