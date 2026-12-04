@@ -193,6 +193,32 @@ function analyzeRules(caps, brief, industry) {
     .sort((a, b) => b.matchedProcesses.length - a.matchedProcesses.length);
 }
 
+function decisionNote(brief) {
+  const listed = suggestions.filter(row => records.some(entry => entry.id === row.id));
+  if (!listed.length) return '暂无证据充分的厂商，可补充规格再搜。';
+  if (byId('cards').querySelector('.first-choice')) return '已找到有公开依据的优先询价对象。';
+  if (!brief.product || !brief.batchQty || !brief.unit) {
+    return '先补齐产品、首批数量和单位，才能依据公开起订量指定首选。';
+  }
+  const held = listed.filter(row => row.firstChoice);
+  if (held.length) return '有优先线索，但交期、样品费等仍缺公开依据，本轮先不指定首选。';
+  if (!listed.some(row => row.minimum)) {
+    return '候选厂商均未公开起订量，无法确定唯一首选；建议先向候选确认起订量、打样费和交期。';
+  }
+  const eligible = listed.filter(row => row.minimum && !row.conflict);
+  if (!eligible.length) {
+    return '当前批量低于所有候选的公开起订量，本轮不指定首选；可改为小批量试产或调整数量后再搜。';
+  }
+  if (eligible.length > 1) {
+    return '有 ' + eligible.length + ' 家候选都满足公开起订条件，本轮不强行指定唯一首选；建议对比后同时向 2–3 家询价。';
+  }
+  const only = records.find(entry => entry.id === eligible[0].id);
+  if (only?.sourceType === '供应商店铺页') {
+    return '唯一满足起订量的线索来自供应商店铺页，能力证据不足，暂不指定首选。';
+  }
+  return '现有候选的公开资料不足以确定唯一首选，建议先向候选厂商确认接单条件。';
+}
+
 function render() {
   const cards = byId('cards');
   const selection = byId('comparison');
@@ -439,9 +465,7 @@ async function searchFactories() {
   const brief = result.brief;
   taskSummary(brief, previous);
   const lost = oldPick && suggestions.find(row => row.id === oldPick && row.conflict);
-  byId('decision').textContent = lost ? '上轮首选已撤下：本轮批量低于其公开起订量。' :
-    byId('cards').querySelector('.first-choice') ? '已找到有公开依据的优先询价对象。' :
-    suggestions.length ? '本轮暂不指定首选，建议先向候选厂商确认接单条件。' : '暂无证据充分的厂商，可补充规格再搜。';
+  byId('decision').textContent = lost ? '上轮首选已撤下：本轮批量低于其公开起订量。' : decisionNote(brief);
   const summary = [brief.market, brief.sampleQty && '打样 ' + brief.sampleQty + ' ' + brief.unit,
     brief.batchQty && '首批 ' + brief.batchQty + ' ' + brief.unit].filter(Boolean).join(' · ');
   status.textContent = (live ? 'DeepSeek 已分析' : (note || 'AI 暂不可用') + '，已用目录关键词匹配') +
