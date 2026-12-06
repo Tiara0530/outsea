@@ -19,6 +19,7 @@ SCOPES = {"product": "适用于本单产品", "family": "适用于产品系列",
 FOCUS = ("低功耗", "待机功耗", "智能门锁", "工业级", "车规", "无线", "蓝牙", "贴牌", "开模", "注塑",
          "CNC", "阳极氧化", "公差", "食品级", "阻燃", "抗压", "耐高温", "防水")
 ARTICLE_PATH = re.compile(r"/(?:question/\d+/answer/|(?:appview/)?p/)(\d+)/?")
+LAUNCH_ANNOUNCEMENT = re.compile(r"(?:宣布|重磅|正式)?(?:推出|发布|首发).{0,65}(?:方案|新品|系列产品)")
 MODEL_VARIANT = re.compile(r"\b([a-zA-Z]+\d+[a-zA-Z0-9]*)(?:[-_/][a-zA-Z0-9]+)+")
 
 READING_PROMPT = (
@@ -30,7 +31,7 @@ READING_PROMPT = (
     "consumer reviews with no production relevance. Preserve caveats and comparison participants. If the second source just "
     "repeats the first, keep one. Different answers to one question are fine if they add distinct evidence or viewpoints. "
     "Reject sources whose supplied title and excerpt do not support the selection. Do not claim supplier fitness, availability, "
-    "pricing or lead times. For each selected source return its numeric index, a short exact passage from its title or excerpt "
+    "pricing or lead times. For each selected source return its numeric index, a short exact passage from its excerpt "
     "as evidence, a topic (comparison, engineering, production, quality, supply), a scope (product, family, category, process), "
     "a concise Chinese explanation of the concrete decision and any key limitation, and one editable Chinese question for a "
     "supplier based on the passage. Keep explanation under 100 characters, question under 150. Include no private details from "
@@ -109,13 +110,13 @@ def checked_selections(sources, result):
         evidence, reason, question = evidence.strip(), reason.strip(), question.strip()
         if not (4 <= len(evidence) <= 180 and len(reason) <= 150 and len(question) <= 200):
             continue
-        if evidence not in source["title"] and evidence not in source["excerpt"]:
+        if evidence not in source["excerpt"] or LAUNCH_ANNOUNCEMENT.search(source["title"]):
             continue
         readings.append({
             "title": source["title"], "url": source["url"], "author": source.get("author"),
             "publishedAt": source.get("publishedAt"), "provider": source["provider"],
             "topic": TOPICS[topic], "scope": SCOPES[scope], "reason": reason, "question": question,
-            "quote": evidence if evidence in source["excerpt"] else "",
+            "quote": evidence,
         })
         used.add(index)
         if len(readings) == 2:
@@ -135,7 +136,7 @@ def find_readings(brief, settings, assess):
     for _, rows in outcomes:
         for row in rows:
             key = article_key(row["url"])
-            if key in seen:
+            if key in seen or LAUNCH_ANNOUNCEMENT.search(row["title"]):
                 continue
             sources.append({**row, "title": row["title"][:220], "excerpt": row["excerpt"][:900]})
             seen.add(key)
