@@ -109,19 +109,23 @@ function paintReading() {
     actions.className = 'actions';
     sourceLink(actions, '去知乎看原文 ↗', article.url);
     const saved = readingQuestions[round.id]?.[article.url];
-    element('button', saved ? '编辑询价问题' : '加入询价问题', actions).onclick = () => {
-      editingArticle = {round, article};
-      questionInput.value = saved?.question || article.question;
-      byId('reading-question-source').textContent = article.title;
-      byId('reading-question-remove').hidden = !saved;
-      questionDialog.showModal();
-    };
+    element('button', saved ? '编辑询价问题' : '加入询价问题', actions).onclick =
+      () => editReadingQuestion(round.id, article);
   }
+}
+
+function editReadingQuestion(roundId, article) {
+  const saved = readingQuestions[roundId]?.[article.url];
+  editingArticle = {roundId, article};
+  questionInput.value = saved?.question || article.question;
+  byId('reading-question-source').textContent = article.title;
+  byId('reading-question-remove').hidden = !saved;
+  questionDialog.showModal();
 }
 readingRetry.onclick = () => loadReading(readingRound);
 function saveReadingQuestion(remove) {
-  const {round, article} = editingArticle;
-  const questions = readingQuestions[round.id] ||= {};
+  const {roundId, article} = editingArticle;
+  const questions = readingQuestions[roundId] ||= {};
   if (remove) delete questions[article.url];
   else questions[article.url] = {title:article.title, question:questionInput.value.trim(), url:article.url};
   try { localStorage.setItem('outsea:reading-questions', JSON.stringify(readingQuestions)); }
@@ -540,7 +544,22 @@ function renderComparison() {
   document.body.classList.toggle('has-cart', cart.length > 0);
   box.replaceChildren();
   byId('download').disabled = !cart.length;
-  if (!cart.length) { element('p', '打开厂商详情，把想问价或打样的厂家加入这里。', box); return; }
+  const currentQuestions = Object.values(readingQuestions[readingRound?.id] || {});
+  if (currentQuestions.length && !cart.some(line => line.readingId === readingRound.id)) {
+    const draft = element('section', '', box);
+    draft.className = 'pending-questions';
+    element('h3', '本轮待询问题', draft);
+    for (const saved of currentQuestions) {
+      element('p', saved.question, draft);
+      sourceLink(draft, saved.title, saved.url);
+      element('button', '修改问题', draft).onclick = () => editReadingQuestion(readingRound.id, saved);
+    }
+    element('p', '选一家厂商加入清单，即可随询价单导出。', draft);
+  }
+  if (!cart.length) {
+    if (!currentQuestions.length) element('p', '打开厂商详情，把想问价或打样的厂家加入这里。', box);
+    return;
+  }
   const table = element('table', '', box);
   table.className = 'price-comparison';
   table.setAttribute('aria-label', '首单采购费用对比');
@@ -561,6 +580,7 @@ function renderComparison() {
     for (const saved of Object.values(readingQuestions[line.readingId] || {})) {
       element('p', saved.question, row.cells[1]);
       sourceLink(row.cells[1], saved.title, saved.url);
+      element('button', '修改问题', row.cells[1]).onclick = () => editReadingQuestion(line.readingId, saved);
     }
     const unitPrice = element('td', '', row);
     let referenceSubtotal;

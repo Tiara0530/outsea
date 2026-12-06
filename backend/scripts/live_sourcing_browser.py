@@ -164,14 +164,19 @@ def check_recommendation_ui(browser, base_url):
         page.locator("#previous-search").click()
         assert "100" in page.locator("#terms").inner_text()
         assert page.locator(".first-choice").count() == 1
-        page.get_by_role("button", name="加入询价清单", exact=True).click()
         page.get_by_role("button", name="加入询价问题").click()
         page.locator("#reading-question textarea").fill("请提供高温测试记录。")
         page.get_by_role("button", name="保存问题").click()
+        assert "请提供高温测试记录。" in page.locator(".pending-questions").inner_text()
+        page.get_by_role("button", name="加入询价清单", exact=True).click()
         with page.expect_download() as downloaded:
             page.locator("#download").click()
         draft = Path(downloaded.value.path()).read_text(encoding="utf-8-sig")
         assert article["url"] in draft and "请提供高温测试记录。" in draft
+        page.locator("#comparison").get_by_role("button", name="修改问题").click()
+        page.locator("#reading-question textarea").fill("请补充样机测试温度。")
+        page.get_by_role("button", name="保存问题").click()
+        assert "请补充样机测试温度。" in page.locator("#comparison").inner_text()
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.locator("#search-home").click()
@@ -193,6 +198,12 @@ def check_recommendation_ui(browser, base_url):
 def check_registration(browser, base_url):
     page = browser.new_page()
     try:
+        if base_url.startswith("https://"):
+            login = page.request.post(base_url + "/api/v1/auth/login",
+                                      data={"account": "jia", "password": "123456"})
+            assert login.json()["code"] == 0, "Published demo buyer must be accessible"
+            assert page.request.get(base_url + "/api/v1/auth/me").json()["data"]["role"] == "buyer"
+            page.request.post(base_url + "/api/v1/auth/logout")
         page.goto(base_url + "/?workspace=1")
         page.get_by_role("button", name="注册账号", exact=True).click()
         page.get_by_role("heading", name="注册新账号").wait_for()

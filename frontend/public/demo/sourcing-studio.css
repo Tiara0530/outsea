@@ -81,3 +81,24 @@ body:not(.landing) .hero h1{font-size:1.7rem}.panel,dialog{border:1px solid #b1b
 #zhihu-reading-cards p {line-height:1.7}
 #zhihu-reading-cards .actions {margin-top:auto;align-items:center;justify-content:space-between}
 @media(max-width:700px){#zhihu-reading-cards{grid-template-columns:1fr}}
+
+/* Reading, comparison and inquiry remain distinct on narrow screens. */
+#cards { align-items:start; }
+.card-specs { padding-block:.75rem; border-block:1px solid #d6dbcf; }
+.card-specs dt { color:#53635b; }
+.card .ask,.pending-questions { background:#f5f1e5; padding:.75rem 1rem; }
+#zhihu-reading-cards h4 { letter-spacing:-.015em; text-wrap:pretty; }
+#zhihu-reading-cards .actions { border-top:1px solid #d7dfe3; padding-top:.7rem; }
+#zhihu-reading-cards .actions a { color:#244f70; text-underline-offset:.2em; }
+.pending-questions h3 { margin:.1rem 0 .5rem; }
+.pending-questions button { margin-inline:.5rem; }
+.price-comparison th { background:#edf1e8; color:#30483e; }
+.price-comparison td { font-variant-numeric:tabular-nums; }
+:where(a,button,summary,input,textarea,select):focus-visible { outline:3px solid #396e91; outline-offset:3px; }
+@media (max-width:600px) {
+  body.landing .hero form { display:grid; grid-template-columns:minmax(0,1fr); }
+  .hero textarea { width:100%; box-sizing:border-box; }
+  body.landing .hero button { min-height:44px; }
+  #zhihu-reading-cards .actions { gap:.6rem 1rem; }
+  .card .actions button,#zhihu-reading-cards button { min-height:42px; }
+}

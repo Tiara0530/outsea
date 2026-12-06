@@ -1161,3 +1161,11 @@ body{background:#f4f1e8;color:#20322e}.topbar{border-bottom:1px solid #b3bdae}
 .app .card,.app .chat-panel{border:1px solid #c3c9bd;border-radius:8px;background:#fffdf7;box-shadow:0 3px 0 #dce0d4}
 .app .card h2{color:#23483f}.app .supply-card.selected{border-color:#346454;background:#edf3e9}
 .app .topbar{padding-block:22px}.app .topbar h1{color:#1d3c33}
+
+.sourcing-table th { background:#edf1e8; color:#30483e; }
+.sourcing-table td { font-variant-numeric:tabular-nums; }
+.app :where(button,a,summary,input,textarea,select):focus-visible { outline:3px solid #396e91; outline-offset:3px; }
+@media(max-width:600px) {
+  .app .topbar { padding-block:14px; }
+  .sourcing-actions > button,.sourcing-pick > button { min-height:42px; }
+}
