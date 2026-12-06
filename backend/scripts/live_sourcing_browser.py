@@ -140,7 +140,8 @@ def check_recommendation_ui(browser, base_url):
             json={"code": 0, "data": {"status": "ready", "articles": [article]}}))
         assert not page.locator("#zhihu-reading").is_visible()
         first = search(page, "首批100台", simulated=True)
-        page.locator("#task + #zhihu-reading").get_by_text(article["title"]).wait_for()
+        page.locator("#zhihu-reading").get_by_text(article["title"]).wait_for()
+        assert page.locator("#zhihu-reading + section #results-title").is_visible()
         assert page.locator(".first-choice").count() == 1
         assert "参考货款 USD 8,425–USD 8,800" in page.locator("#cards .unit-price").inner_text()
         page.route("**/public/sourcing-assistant/zhihu-reading", lambda route: route.fulfill(
