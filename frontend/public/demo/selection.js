@@ -85,7 +85,9 @@ function paintReading() {
     element('small', article.topic + ' · ' + article.scope, card);
     element('h4', article.title, card);
     const meta = [article.author, article.publishedAt].filter(Boolean).join(' · ');
-    if (meta) element('small', meta, card);
+    const discussion = article.url.match(/\/question\/(\d+)\/answer\//)?.[1];
+    const shared = discussion && round.articles.some(other => other !== article && other.url.includes('/question/' + discussion + '/answer/'));
+    if (meta || shared) element('small', [meta, shared && '来自同一讨论'].filter(Boolean).join(' · '), card);
     if (article.quote) element('blockquote', article.quote, card);
     element('p', 'AI 阅读理由 · ' + article.reason, card);
     const actions = element('div', '', card);
@@ -111,6 +113,7 @@ function saveReadingQuestion(remove) {
   catch { byId('status').textContent = '草稿仅在当前页面保存，请在离开前下载。'; }
   questionDialog.close();
   paintReading();
+  renderComparison();
 }
 byId('reading-question-close').onclick = () => questionDialog.close();
 byId('reading-question-remove').onclick = () => saveReadingQuestion(true);
@@ -542,6 +545,10 @@ function renderComparison() {
       (line.kind || '询价') + ' · ' + line.brief.product,
       (line.brief.sampleQty ?? '待定') + ' / ' + (line.brief.batchQty ?? '待定') + ' ' + line.brief.unit]) {
       element('td', value, row);
+    }
+    for (const saved of Object.values(readingQuestions[line.readingId] || {})) {
+      element('p', saved.question, row.cells[1]);
+      sourceLink(row.cells[1], saved.title, saved.url);
     }
     const unitPrice = element('td', '', row);
     let referenceSubtotal;

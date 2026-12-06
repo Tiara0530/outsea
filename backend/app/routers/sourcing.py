@@ -366,7 +366,9 @@ def analyze_public(payload: AnalysisInput, settings: Settings = Depends(get_sett
     return analyze_catalog(payload, records, settings, guest=True)
 
 
-def reserve_guest_call(calls: deque[float] = _guest_calls) -> None:
+def reserve_guest_call(calls: deque[float] | None = None) -> None:
+    if calls is None:
+        calls = _guest_calls
     with _guest_lock:
         now = monotonic()
         while calls and calls[0] <= now - 60:
