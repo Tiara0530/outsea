@@ -31,6 +31,14 @@ ROUTERS = (
 )
 
 
+class DemoStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if path.replace("\", "/") == "demo/selection.html":
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -74,6 +82,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     static_dir = Path(settings.static_dir)
     if (static_dir / "index.html").is_file():
-        app.mount("/", StaticFiles(directory=static_dir, html=True), name="spa")
+        app.mount("/", DemoStaticFiles(directory=static_dir, html=True), name="spa")
 
     return app

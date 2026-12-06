@@ -238,7 +238,7 @@ def run_browser(base_url):
         browser = p.chromium.launch(channel="chrome")
         try:
             check_registration(browser, base_url)
-            check_recommendation_ui(browser, base_url)
+            check_recommendation_ui(browser, base_url + "/demo/selection.html")
             exercise(browser.new_page(accept_downloads=True), base_url)
         finally:
             browser.close()
