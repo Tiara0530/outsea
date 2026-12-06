@@ -46,7 +46,7 @@ let readingRound;
 let editingArticle;
 let readingQuestions = {};
 try { readingQuestions = JSON.parse(localStorage.getItem('outsea:reading-questions')) || {}; } catch {}
-const readingPanel = byId('zhihu-reading-template').content.firstElementChild.cloneNode(true);
+const readingPanel = byId('zhihu-reading');
 const readingCards = readingPanel.querySelector('#zhihu-reading-cards');
 const readingRetry = readingPanel.querySelector('button');
 const questionDialog = byId('reading-question');
@@ -74,12 +74,18 @@ async function loadReading(round) {
 
 function paintReading() {
   const round = readingRound;
-  readingPanel.hidden = !round || round.status === 'empty';
+  readingPanel.hidden = !round && !searchRequest;
   readingCards.replaceChildren();
-  if (!round) return;
+  const status = byId('zhihu-reading-status');
+  if (!round) {
+    readingRetry.hidden = true;
+    status.textContent = searchRequest ? '正在整理采购需求，随后查找相关选文…' : '';
+    return;
+  }
   readingRetry.hidden = round.status !== 'unavailable';
-  readingPanel.querySelector('[role=status]').textContent = round.status === 'loading' ? '正在查找与本单有关的知乎经验…' :
-    round.status === 'unavailable' ? '知乎选文暂时未能加载。' : '';
+  status.textContent = round.status === 'loading' ? '正在查找与本单有关的知乎经验…' :
+    round.status === 'unavailable' ? '知乎选文暂时未能加载。' :
+    round.status === 'empty' ? '本轮暂未找到有原文依据的合适选文。' : '本轮选入 ' + round.articles.length + ' 篇';
   for (const article of round.articles) {
     const card = element('article', '', readingCards);
     element('small', article.topic + ' · ' + article.scope, card);
@@ -516,9 +522,6 @@ function render() {
     add.disabled = selected;
     add.addEventListener('click', () => selectLine(item));
   }
-  const firstGroup = cards.querySelectorAll(':scope > article');
-  if (firstGroup.length) firstGroup[Math.min(1, firstGroup.length - 1)].after(readingPanel);
-  else cards.append(readingPanel);
   paintReading();
   renderComparison();
 }
@@ -713,6 +716,7 @@ async function searchFactories() {
   byId('market-prices').hidden = true;
   suggestions = [];
   readingRound = null;
+  paintReading();
   byId('cards').replaceChildren();
   byId('results-title').textContent = '候选厂商';
   await directoryReady;
@@ -820,10 +824,8 @@ form.addEventListener('input', () => {
   for (const section of ['references','further-sources','clarify','market-prices']) byId(section).hidden = true;
   suggestions = [];
   readingRound = null;
+  paintReading();
   byId('cards').replaceChildren();
-  const firstGroup = cards.querySelectorAll(':scope > article');
-  if (firstGroup.length) firstGroup[Math.min(1, firstGroup.length - 1)].after(readingPanel);
-  else cards.append(readingPanel);
   paintReading();
   renderComparison();
   byId('status').textContent = '需求已调整，请重新分析。';

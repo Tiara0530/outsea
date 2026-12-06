@@ -51,7 +51,14 @@
     <button id="search-home" type="button">返回首页</button>
   </div>
   <section class="hero"><div><h1>你想生产什么？</h1><form id="search"><textarea id="query" required maxlength="2400" rows="2" aria-label="生产需求" placeholder="例如：在德国卖贴牌迷你主机，先做 2 台样机，首批 100 台。"></textarea><button class="primary">AI 搜工厂</button></form><div id="scenarios" class="scenarios" aria-label="试用采购需求"></div></div><div class="tooling" aria-hidden="true"><i></i><i></i><i></i></div></section>
-  <section id="task" hidden><small>本轮采购任务</small><h2 id="task-title" tabindex="-1"></h2><div id="terms"></div><p id="decision"></p></section><div class="panels">
+  <section id="task" hidden><small>本轮采购任务</small><h2 id="task-title" tabindex="-1"></h2><div id="terms"></div><p id="decision"></p></section>
+  <section id="zhihu-reading" aria-labelledby="zhihu-reading-title" hidden>
+      <h2 id="zhihu-reading-title">知乎选文</h2>
+      <p id="zhihu-reading-status" role="status"></p>
+      <div id="zhihu-reading-cards"></div>
+      <button id="zhihu-reading-retry" type="button" hidden>重试选文</button>
+    </section>
+  <div class="panels">
     <details class="panel">
       <summary>查看或调整生产简报</summary>
       <form id="brief">
@@ -72,15 +79,7 @@
     <section class="panel"><h2 id="results-title">匹配方案</h2><p id="status" role="status"></p><p id="clarify" hidden></p><details id="market-prices" hidden><summary>同类批发参考价</summary><div></div></details><div id="cards" class="cards"></div><details id="references" hidden><summary>本单工艺与询价参考</summary><div></div></details><details id="further-sources" hidden><summary>厂商能力原文</summary><div></div></details></section>
   </div>
   <section class="panel" id="basket"><h2>询价清单</h2><div id="comparison" class="table-wrap"></div><div class="actions"><button class="primary" id="download" disabled>下载逐厂询价单</button></div></section>
-  <template id="zhihu-reading-template">
-    <section id="zhihu-reading" aria-labelledby="zhihu-reading-title" hidden>
-      <h3 id="zhihu-reading-title">知乎选文</h3>
-      <p id="zhihu-reading-status" role="status"></p>
-      <div id="zhihu-reading-cards"></div>
-      <button id="zhihu-reading-retry" type="button" hidden>重试选文</button>
-    </section>
-  </template>
-  <dialog id="reading-question" aria-labelledby="reading-question-title">
+<dialog id="reading-question" aria-labelledby="reading-question-title">
     <form id="reading-question-form">
       <h2 id="reading-question-title">加入询价问题</h2>
       <p id="reading-question-source"></p>

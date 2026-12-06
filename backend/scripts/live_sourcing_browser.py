@@ -138,10 +138,15 @@ def check_recommendation_ui(browser, base_url):
                    "question": "能提供样机测试条件吗？"}
         page.route("**/public/sourcing-assistant/zhihu-reading", lambda route: route.fulfill(
             json={"code": 0, "data": {"status": "ready", "articles": [article]}}))
+        assert not page.locator("#zhihu-reading").is_visible()
         first = search(page, "首批100台", simulated=True)
+        page.locator("#task + #zhihu-reading").get_by_text(article["title"]).wait_for()
         assert page.locator(".first-choice").count() == 1
         assert "参考货款 USD 8,425–USD 8,800" in page.locator("#cards .unit-price").inner_text()
+        page.route("**/public/sourcing-assistant/zhihu-reading", lambda route: route.fulfill(
+            json={"code": 0, "data": {"status": "empty", "articles": []}}), times=1)
         other = search(page, "新项目：另一笔工业电脑首批100台", simulated=True)
+        page.get_by_text("本轮暂未找到有原文依据的合适选文。", exact=True).wait_for()
         assert other["searchSnapshot"] != first["searchSnapshot"]
         page.locator("#previous-search").click()
         search(page, "首批改为20台", simulated=True)
