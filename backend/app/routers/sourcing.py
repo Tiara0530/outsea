@@ -30,9 +30,11 @@ from ..schemas import PayRequest
 from ..sourcing_cache import EvidenceCache
 from ..sourcing_metrics import (PROMPT_VERSIONS, parse_usage, record_app_event,
                                record_model_attempt)
+from ..zhihu_reading import find_readings
 
 router = APIRouter(tags=["sourcing"])
 _guest_calls: deque[float] = deque()
+_guest_reading_calls: deque[float] = deque()
 _guest_lock = Lock()
 # Process-local, bounded public evidence snapshots; restart clears them.
 _search_evidence = EvidenceCache[UUID, dict](capacity=64, ttl=600)
@@ -364,14 +366,22 @@ def analyze_public(payload: AnalysisInput, settings: Settings = Depends(get_sett
     return analyze_catalog(payload, records, settings, guest=True)
 
 
-def reserve_guest_call() -> None:
+def reserve_guest_call(calls: deque[float] = _guest_calls) -> None:
     with _guest_lock:
         now = monotonic()
-        while _guest_calls and _guest_calls[0] <= now - 60:
-            _guest_calls.popleft()
-        if len(_guest_calls) >= 12:
+        while calls and calls[0] <= now - 60:
+            calls.popleft()
+        if len(calls) >= 12:
             raise APIError(42901, "体验人数较多，请一分钟后再试", http_status=429)
-        _guest_calls.append(now)
+        calls.append(now)
+
+
+@router.post("/public/sourcing-assistant/zhihu-reading")
+def zhihu_reading(brief: Brief, settings: Settings = Depends(get_settings)):
+    if not settings.deepseek_api_key:
+        return ok({"status": "unavailable", "articles": []})
+    reserve_guest_call(_guest_reading_calls)
+    return ok(find_readings(brief, settings, deepseek_json))
 
 
 class SearchMatch(BaseModel):

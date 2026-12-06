@@ -35,6 +35,12 @@ def exercise(page, base_url):
     page.goto(base_url)
     page.locator("#query").wait_for()
     assert not page.locator("#cards").is_visible()
+    reading = page.request.post(base_url.split("/demo/")[0] + "/api/v1/public/sourcing-assistant/zhihu-reading",
+                                data={"product": "低功耗芯片", "requirements": "智能门锁样机验证", "batchQty": 500},
+                                timeout=120000)
+    result = reading.json()["data"]
+    assert result["status"] in {"ready", "empty"} and len(result["articles"]) <= 2, result["status"]
+    print("真实知乎选文", result["status"], [entry["title"] for entry in result["articles"]], flush=True)
     vague = search(page, "新项目：我想找厂家做个外壳，材料和数量暂时没定。")
     assert "CNC" not in vague["brief"]["requirements"].upper()
     assert "材料" in vague["question"] and not vague["candidates"]
@@ -127,6 +133,11 @@ def check_recommendation_ui(browser, base_url):
                 "candidates": [row, backup] if conflict else [row], "references": [],
                 "searchSnapshot": snapshot, "evidenceReused": conflict}})
         page.route("**/public/sourcing-assistant/search", answer)
+        article = {"title": "样机测试记录", "url": "https://zhuanlan.zhihu.com/p/12345",
+                   "topic": "工程选型", "scope": "工艺参考", "reason": "核对样机测试条件。",
+                   "question": "能提供样机测试条件吗？"}
+        page.route("**/public/sourcing-assistant/zhihu-reading", lambda route: route.fulfill(
+            json={"code": 0, "data": {"status": "ready", "articles": [article]}}))
         first = search(page, "首批100台", simulated=True)
         assert page.locator(".first-choice").count() == 1
         assert "参考货款 USD 8,425–USD 8,800" in page.locator("#cards .unit-price").inner_text()
@@ -145,6 +156,15 @@ def check_recommendation_ui(browser, base_url):
         assert "100" in page.locator("#terms").inner_text()
         assert page.locator(".first-choice").count() == 1
         page.get_by_role("button", name="加入询价清单", exact=True).click()
+        page.get_by_role("button", name="加入询价问题").click()
+        page.locator("#reading-question textarea").fill("请提供高温测试记录。")
+        page.get_by_role("button", name="保存问题").click()
+        with page.expect_download() as downloaded:
+            page.locator("#download").click()
+        draft = Path(downloaded.value.path()).read_text(encoding="utf-8-sig")
+        assert article["url"] in draft and "请提供高温测试记录。" in draft
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.locator("#search-home").click()
         assert page.locator("#query").input_value() == ""
         assert not page.locator("#task").is_visible()

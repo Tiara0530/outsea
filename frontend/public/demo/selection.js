@@ -42,6 +42,83 @@ function element(tag, text, parent) {
   return node;
 }
 
+let readingRound;
+let editingArticle;
+let readingQuestions = {};
+try { readingQuestions = JSON.parse(localStorage.getItem('outsea:reading-questions')) || {}; } catch {}
+const readingPanel = byId('zhihu-reading-template').content.firstElementChild.cloneNode(true);
+const readingCards = readingPanel.querySelector('#zhihu-reading-cards');
+const readingRetry = readingPanel.querySelector('button');
+const questionDialog = byId('reading-question');
+const questionInput = byId('reading-question-form').elements.question;
+
+function beginReading(brief) {
+  readingRound = {id:crypto.randomUUID(), brief, status:'loading', articles:[]};
+  void loadReading(readingRound);
+}
+
+async function loadReading(round) {
+  round.status = 'loading';
+  paintReading();
+  try {
+    const response = await fetch('/api/v1/public/sourcing-assistant/zhihu-reading', {
+      method:'POST', headers:{'Content-Type':'application/json'}, signal:AbortSignal.timeout(120000),
+      body:JSON.stringify({...round.brief, role:round.brief.role || null}),
+    });
+    const payload = await response.json();
+    if (!response.ok || !Array.isArray(payload.data?.articles)) throw Error();
+    Object.assign(round, payload.data);
+  } catch { round.status = 'unavailable'; }
+  if (readingRound === round) paintReading();
+}
+
+function paintReading() {
+  const round = readingRound;
+  readingPanel.hidden = !round || round.status === 'empty';
+  readingCards.replaceChildren();
+  if (!round) return;
+  readingRetry.hidden = round.status !== 'unavailable';
+  readingPanel.querySelector('[role=status]').textContent = round.status === 'loading' ? '正在查找与本单有关的知乎经验…' :
+    round.status === 'unavailable' ? '知乎选文暂时未能加载。' : '';
+  for (const article of round.articles) {
+    const card = element('article', '', readingCards);
+    element('small', article.topic + ' · ' + article.scope, card);
+    element('h4', article.title, card);
+    const meta = [article.author, article.publishedAt].filter(Boolean).join(' · ');
+    if (meta) element('small', meta, card);
+    if (article.quote) element('blockquote', article.quote, card);
+    element('p', 'AI 阅读理由 · ' + article.reason, card);
+    const actions = element('div', '', card);
+    actions.className = 'actions';
+    sourceLink(actions, '去知乎看原文 ↗', article.url);
+    const saved = readingQuestions[round.id]?.[article.url];
+    element('button', saved ? '编辑询价问题' : '加入询价问题', actions).onclick = () => {
+      editingArticle = {round, article};
+      questionInput.value = saved?.question || article.question;
+      byId('reading-question-source').textContent = article.title;
+      byId('reading-question-remove').hidden = !saved;
+      questionDialog.showModal();
+    };
+  }
+}
+readingRetry.onclick = () => loadReading(readingRound);
+function saveReadingQuestion(remove) {
+  const {round, article} = editingArticle;
+  const questions = readingQuestions[round.id] ||= {};
+  if (remove) delete questions[article.url];
+  else questions[article.url] = {title:article.title, question:questionInput.value.trim(), url:article.url};
+  try { localStorage.setItem('outsea:reading-questions', JSON.stringify(readingQuestions)); }
+  catch { byId('status').textContent = '草稿仅在当前页面保存，请在离开前下载。'; }
+  questionDialog.close();
+  paintReading();
+}
+byId('reading-question-close').onclick = () => questionDialog.close();
+byId('reading-question-remove').onclick = () => saveReadingQuestion(true);
+byId('reading-question-form').onsubmit = event => {
+  event.preventDefault();
+  if (questionInput.value.trim()) saveReadingQuestion(false);
+};
+
 function taskSummary(brief, previous) {
   const task = byId('task');
   task.hidden = false;
@@ -130,7 +207,7 @@ function updateNavigation() {
 }
 
 function rememberStep(previousBrief, replace = false) {
-  const step = {lastBrief, previousBrief, industry:byId('industry').value, records, suggestions, references,
+  const step = {readingRound, lastBrief, previousBrief, industry:byId('industry').value, records, suggestions, references,
     searchedPages, marketPrices, pendingQuestion, searchSnapshot, activeRequest, status:byId('status').textContent,
     decision:byId('decision').textContent, placeholder:byId('query').placeholder};
   if (replace) steps[steps.length - 1] = step;
@@ -162,14 +239,14 @@ function navigateSearch(home) {
   query.value = '';
   byId('scenarios').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', 'false'));
   if (step) {
-    ({lastBrief, records, suggestions, references, searchedPages, marketPrices, pendingQuestion, searchSnapshot, activeRequest} = step);
+    ({readingRound, lastBrief, records, suggestions, references, searchedPages, marketPrices, pendingQuestion, searchSnapshot, activeRequest} = step);
     fillBrief({...lastBrief, industry:step.industry});
     taskSummary(lastBrief, step.previousBrief);
     byId('decision').textContent = step.decision;
     byId('status').textContent = '已恢复上一轮 · ' + step.status;
     query.placeholder = step.placeholder;
   } else {
-    lastBrief = null;
+    readingRound = null; lastBrief = null;
     searchSnapshot = null;
     records = [...baseRecords];
     suggestions = [];
@@ -198,11 +275,11 @@ function currentLine(item) {
   const brief = readBrief();
   if (!brief.product) brief.product = item.products[0];
   if (!brief.unit) brief.unit = item.unit;
-  return { id: item.id, brief, request: activeRequest };
+  return { id: item.id, brief, request: activeRequest, readingId: readingRound?.id };
 }
 
 function hasLine(line) {
-  return cart.some(entry => entry.id === line.id && entry.request === line.request &&
+  return cart.some(entry => entry.id === line.id && entry.readingId === line.readingId && entry.request === line.request &&
     JSON.stringify(entry.brief) === JSON.stringify(line.brief) && entry.kind === line.kind);
 }
 
@@ -425,7 +502,7 @@ function render() {
     sourceLink(card, (item.source || '公开资料') + ' ↗', item.sourceUrl);
     element('p', inquiryQuestion(item, brief, row), card).className = 'ask';
     if (row.gaps.length) element('p', row.gaps.join(' · '), card);
-    if (row.recommendation) sourceLink(card, '知乎推荐 · ' + row.recommendation.target, row.recommendation.url);
+    if (row.recommendation) sourceLink(card, '有知乎经验可参考 · ' + row.recommendation.target, row.recommendation.url);
     if (row.conflict) element('strong', '当前批量与公开起订条件有冲突', card).className = 'flag';
     else if (row.minimum) element('p', '本轮批量达到公开起订门槛', card);
     const actions = element('div', '', card);
@@ -436,6 +513,10 @@ function render() {
     add.disabled = selected;
     add.addEventListener('click', () => selectLine(item));
   }
+  const firstGroup = cards.querySelectorAll(':scope > article');
+  if (firstGroup.length) firstGroup[Math.min(1, firstGroup.length - 1)].after(readingPanel);
+  else cards.append(readingPanel);
+  paintReading();
   renderComparison();
 }
 
@@ -496,6 +577,7 @@ async function analyze(useAI) {
   byId('results-title').textContent = '候选厂商';
   taskSummary(brief, previous);
   lastBrief = brief;
+  beginReading(brief);
   searchSnapshot = null;
   pendingQuestion = '';
   references = [];
@@ -547,12 +629,13 @@ function useScenario(index) {
 }
 
 function download() {
-  const blocks = cart.map(({id, brief, request, factory, kind, question}) => {
+  const blocks = cart.map(({id, brief, request, factory, kind, question, readingId}) => {
     const item = factory || baseRecords.find(record => record.id === id);
     return [
     '需求类型：' + (kind || '询价'), '询价对象：' + item.name, '资料来源：' + item.sourceUrl, '产品：' + brief.product, '目标市场：' + (brief.market || '待定'),
     '企业原始需求：' + (request || brief.product), '首批：' + (brief.batchQty || '待询') + ' ' + brief.unit, '样机：' + (brief.sampleQty || '待询') + ' ' + brief.unit,
     '本厂待确认：' + (question || inquiryQuestion(item, brief)), '交付日期：' + (brief.batchDate || '待商议'), '规格与工艺：' + brief.requirements,
+    ...Object.values(readingQuestions[readingId] || {}).map(q => '询价问题：' + q.question + '\r\n知乎出处：' + q.title + ' ' + q.url),
     '请分别确认起订量、样机费、模具费、批量单价、排期和交货条件。',
     ].join('\r\n');
   });
@@ -622,6 +705,7 @@ async function searchFactories() {
   byId('further-sources').hidden = true;
   byId('market-prices').hidden = true;
   suggestions = [];
+  readingRound = null;
   byId('cards').replaceChildren();
   byId('results-title').textContent = '候选厂商';
   await directoryReady;
@@ -647,6 +731,7 @@ async function searchFactories() {
   result = result || searchDirectory(previous && /^(首批|改成|改为|数量)/.test(text) ? previous.product + ' ' + previous.market + ' 打样' + (previous.sampleQty || '') + previous.unit + ' ' + text : text);
   fillBrief(result.brief);
   activeRequest = text; lastBrief = result.brief;
+  beginReading(result.brief);
   searchSnapshot = typeof result.searchSnapshot === 'string' ? result.searchSnapshot : null;
   pendingQuestion = result.question || '';
   references = result.references || [];
@@ -727,7 +812,12 @@ form.addEventListener('input', () => {
   byId('task').hidden = true;
   for (const section of ['references','further-sources','clarify','market-prices']) byId(section).hidden = true;
   suggestions = [];
+  readingRound = null;
   byId('cards').replaceChildren();
+  const firstGroup = cards.querySelectorAll(':scope > article');
+  if (firstGroup.length) firstGroup[Math.min(1, firstGroup.length - 1)].after(readingPanel);
+  else cards.append(readingPanel);
+  paintReading();
   renderComparison();
   byId('status').textContent = '需求已调整，请重新分析。';
 });

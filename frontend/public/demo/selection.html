@@ -72,6 +72,27 @@
     <section class="panel"><h2 id="results-title">匹配方案</h2><p id="status" role="status"></p><p id="clarify" hidden></p><details id="market-prices" hidden><summary>同类批发参考价</summary><div></div></details><div id="cards" class="cards"></div><details id="references" hidden><summary>本单工艺与询价参考</summary><div></div></details><details id="further-sources" hidden><summary>厂商能力原文</summary><div></div></details></section>
   </div>
   <section class="panel" id="basket"><h2>询价清单</h2><div id="comparison" class="table-wrap"></div><div class="actions"><button class="primary" id="download" disabled>下载逐厂询价单</button></div></section>
+  <template id="zhihu-reading-template">
+    <section id="zhihu-reading" aria-labelledby="zhihu-reading-title" hidden>
+      <h3 id="zhihu-reading-title">知乎选文</h3>
+      <p id="zhihu-reading-status" role="status"></p>
+      <div id="zhihu-reading-cards"></div>
+      <button id="zhihu-reading-retry" type="button" hidden>重试选文</button>
+    </section>
+  </template>
+  <dialog id="reading-question" aria-labelledby="reading-question-title">
+    <form id="reading-question-form">
+      <h2 id="reading-question-title">加入询价问题</h2>
+      <p id="reading-question-source"></p>
+      <label>向厂商核对的问题<textarea name="question" rows="3" maxlength="240" required></textarea></label>
+      <p>问题会随本轮选择的厂商一起导出，询价单保留知乎出处。</p>
+      <div class="actions">
+        <button class="primary" type="submit">保存问题</button>
+        <button id="reading-question-remove" type="button" hidden>移除问题</button>
+        <button id="reading-question-close" type="button">取消</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="detail" aria-labelledby="detail-title"><h2 id="detail-title"></h2><div id="detail-body"></div><label>打样数量<input id="sample-order" type="number" min="1" max="10000000" step="1"></label><div class="actions"><button id="detail-add" class="primary">加入询价清单</button><button id="sample-add">生成打样需求</button><button id="detail-close">返回结果</button></div></dialog>
   <dialog id="quote-dialog" aria-labelledby="quote-title"><form id="quote-form">
     <h2 id="quote-title">登记厂商报价</h2><p id="quote-context"></p>
