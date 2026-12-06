@@ -91,7 +91,7 @@ def exercise(page, base_url):
         assert page.locator("#cards .unit-price a").first.is_visible()
     if priced.get("marketPrices"):
         if supplier_prices:
-            page.locator("#market-prices summary").click()
+            page.locator("#market-prices > summary").click()
         assert page.locator("#market-prices .unit-price a").first.is_visible()
     mini = search(page, "新项目：找厂生产贴牌迷你主机，8 GB 内存、256 GB SSD，首批 100 台，找公开批量参考价。")
     assert any(price["low"] == 128 and price.get("orderMinimum") == 100 for price in mini["marketPrices"])
