@@ -52,6 +52,14 @@ const readingRetry = readingPanel.querySelector('button');
 const questionDialog = byId('reading-question');
 const questionInput = byId('reading-question-form').elements.question;
 
+const generalReading = {
+  title:'1688上怎么找靠谱的供应商? 3 个硬指标看穿工厂实力',
+  author:'Sorftime（机构号）', url:'https://zhuanlan.zhihu.com/p/2069356235779052798',
+  topic:'小单试货', scope:'通用采购参考',
+  reason:'原文以 1688 拿货为例。可借用其中的小单试货方法，向候选厂商核对样品与大货的验收标准。',
+  question:'能否先小批量试单？请列出样品与大货的验收标准，以及后续补货周期。',
+};
+
 function beginReading(brief) {
   readingRound = {id:crypto.randomUUID(), brief, status:'loading', articles:[]};
   void loadReading(readingRound);
@@ -84,9 +92,10 @@ function paintReading() {
   }
   readingRetry.hidden = round.status !== 'unavailable';
   status.textContent = round.status === 'loading' ? '正在查找与本单有关的知乎经验…' :
-    round.status === 'unavailable' ? '知乎选文暂时未能加载。' :
-    round.status === 'empty' ? '本轮暂未找到有原文依据的合适选文。' : '本轮选入 ' + round.articles.length + ' 篇';
-  for (const article of round.articles) {
+    round.status === 'unavailable' ? '实时检索暂不可用，已选用通用采购参考。' :
+    round.status === 'empty' ? '本轮选入 1 篇通用采购参考' : '本轮选入 ' + round.articles.length + ' 篇';
+  const articles = round.articles.length ? round.articles : [generalReading];
+  for (const article of articles) {
     const card = element('article', '', readingCards);
     element('small', article.topic + ' · ' + article.scope, card);
     element('h4', article.title, card);
@@ -95,7 +104,7 @@ function paintReading() {
     const shared = discussion && round.articles.some(other => other !== article && other.url.includes('/question/' + discussion + '/answer/'));
     if (meta || shared) element('small', [meta, shared && '来自同一讨论'].filter(Boolean).join(' · '), card);
     if (article.quote) element('blockquote', article.quote, card);
-    element('p', 'AI 阅读理由 · ' + article.reason, card);
+    element('p', (article === generalReading ? '采购参考 · ' : 'AI 阅读理由 · ') + article.reason, card);
     const actions = element('div', '', card);
     actions.className = 'actions';
     sourceLink(actions, '去知乎看原文 ↗', article.url);

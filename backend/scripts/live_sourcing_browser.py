@@ -147,7 +147,10 @@ def check_recommendation_ui(browser, base_url):
         page.route("**/public/sourcing-assistant/zhihu-reading", lambda route: route.fulfill(
             json={"code": 0, "data": {"status": "empty", "articles": []}}), times=1)
         other = search(page, "新项目：另一笔工业电脑首批100台", simulated=True)
-        page.get_by_text("本轮暂未找到有原文依据的合适选文。", exact=True).wait_for()
+        page.get_by_text("本轮选入 1 篇通用采购参考", exact=True).wait_for()
+        fallback = page.locator("#zhihu-reading")
+        assert fallback.get_by_text("加入询价问题", exact=True).is_visible()
+        assert fallback.get_by_role("link").get_attribute("href").startswith("https://zhuanlan.zhihu.com/p/")
         assert other["searchSnapshot"] != first["searchSnapshot"]
         page.locator("#previous-search").click()
         search(page, "首批改为20台", simulated=True)
