@@ -34,7 +34,7 @@ ROUTERS = (
 class DemoStaticFiles(StaticFiles):
     async def get_response(self, path, scope):
         response = await super().get_response(path, scope)
-        if path.replace("\", "/") == "demo/selection.html":
+        if Path(path).as_posix() == "demo/selection.html":
             response.headers["Cache-Control"] = "no-cache, must-revalidate"
         return response
 
