@@ -8,7 +8,7 @@ import re
 from time import monotonic
 from urllib.parse import urlsplit
 
-from .catalog_prices import collect_prices, source_text
+from .catalog_prices import collect_prices, keep_price_evidence, source_text
 from .envelope import APIError, current_request_id
 from .routers.zhihu import lookup_zhihu
 from .sourcing_cache import EvidenceCache
@@ -84,10 +84,10 @@ def web_search(query, settings, *, request_id: str | None = None):
                 parts = urlsplit(url)
                 if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
                     continue
+                excerpt = re.sub(r"\s+", " ", (item.get("snippet") or "") + " " +
+                                 (item.get("content") or item.get("summary") or ""))
                 rows.append({"title": str(item.get("title") or "")[:220], "url": url,
-                             "_expiresAt": started + _web_evidence.ttl,
-                             "excerpt": re.sub(r"\s+", " ", (item.get("snippet") or "") + " " +
-                                               (item.get("content") or item.get("summary") or ""))[:2500]})
+                             "_expiresAt": started + _web_evidence.ttl, "excerpt": keep_price_evidence(excerpt)})
             record_search_attempt(kind="web", query=query, cache="miss", status="ok",
                                   duration_ms=(monotonic() - started) * 1000, http=status,
                                   results=len(rows), request_id=request_id)
@@ -152,7 +152,7 @@ def retrieve(query, product, settings):
 
     def prices():
         try:
-            return web_search(query[:85] + " B2B wholesale quantity unit price MOQ", settings,
+            return web_search(query[:85] + " 批发单价 FOB wholesale tier price MOQ", settings,
                               request_id=request_id)
         except NETWORK_ERRORS:
             return []
@@ -162,9 +162,23 @@ def retrieve(query, product, settings):
         price_search = pool.submit(prices)
         web_status, pages = first.result()
         zhihu_status, refs = second.result()
-        factory_urls = {row["url"] for row in pages}
-        pages.extend(row for row in price_search.result() if row["url"] not in factory_urls)
+        pages = merge_price_pages(pages, price_search.result())
     return {"web": web_status, "zhihu": zhihu_status}, pages, refs
+
+
+def merge_price_pages(factory_pages, price_pages):
+    pages = {page["url"]: page for page in factory_pages}
+    for price_page in price_pages:
+        url = price_page["url"]
+        factory_page = pages.get(url)
+        if factory_page is None:
+            pages[url] = price_page
+        elif price_page["excerpt"] and price_page["excerpt"] not in factory_page["excerpt"]:
+            pages[url] = {**factory_page,
+                          "excerpt": factory_page["excerpt"] + "\n\n" + price_page["excerpt"],
+                          "_expiresAt": min(factory_page.get("_expiresAt", float("inf")),
+                                            price_page.get("_expiresAt", float("inf")))}
+    return list(pages.values())
 
 
 
@@ -357,6 +371,7 @@ WEB_EVIDENCE_PROMPT = (
         "prices: up to 10 verbatim B2B unit price records for the same requested item or a comparable bulk item in this product family and purchasing role. "
         "Each has page (index), spec (literal product/model text from that page), and quote (short exact source text containing the unit price, currency, "
         "unit and applicable quantity tier when stated; for distributor tables copy the exact quantity/unit-price/extended-price row). "
+        "The quote and specification must describe the same listing; skip product recommendations and accessories listed alongside it. "
         "Capture multiple tiers when available, including the current brief quantity. Set exactSpec true only when the page supports the same SKU, "
         "material, capacity/configuration and customization requested, rather than just a similar product; otherwise set false. "
         "Set id to the known directory ID for its own published offer, or the source page index as a string if this is the same listing as your new lead; "

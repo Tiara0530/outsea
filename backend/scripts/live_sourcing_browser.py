@@ -84,14 +84,19 @@ def exercise(page, base_url):
     assert lead["name"] in page.locator("#comparison").inner_text()
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    priced = search(page, "新项目：采购 100 件德州仪器 LM358P 运算放大器，PDIP-8 封装，只找企业批发并核对数量档单价。")
+    priced = search(page, "新项目：现货采购 100 件 Espressif ESP32-WROOM-32E-N4 Wi-Fi 模组，查分销商阶梯单价。")
     supplier_prices = sum(len(row.get("unitPrices", [])) for row in priced["candidates"])
     assert supplier_prices or priced.get("marketPrices"), "Standard component should have a sourced unit price"
     if supplier_prices:
         assert page.locator("#cards .unit-price a").first.is_visible()
     if priced.get("marketPrices"):
-        page.locator("#market-prices summary").click()
+        if supplier_prices:
+            page.locator("#market-prices summary").click()
         assert page.locator("#market-prices .unit-price a").first.is_visible()
+    mini = search(page, "新项目：找厂生产贴牌迷你主机，8 GB 内存、256 GB SSD，首批 100 台，找公开批量参考价。")
+    assert any(price["low"] == 128 and price.get("orderMinimum") == 100 for price in mini["marketPrices"])
+    if not any(row.get("unitPrices") for row in mini["candidates"]):
+        assert page.locator("#market-prices[open] .unit-price").first.is_visible()
     print("浏览器通过：搜索、修改数量、切换部件、查证新来源、打样、导出、刷新恢复及窄屏。")
 
 

@@ -1,4 +1,5 @@
-from app.catalog_prices import collect_prices, include_price_references
+from app.catalog_prices import collect_prices, include_price_references, keep_price_evidence, price_terms
+from app.discovery import merge_price_pages
 from app.routers.sourcing import Brief
 
 
@@ -60,3 +61,32 @@ def test_market_reference_uses_the_published_tier_for_requested_quantity():
     prices = []
     include_price_references(brief, set(), {}, prices)
     assert [(p["low"], p["minQty"], p["maxQty"]) for p in prices] == [(5, 100, 999), (4.10, 500, 999)]
+
+
+def test_late_and_separately_indexed_price_sections_survive_retrieval():
+    quote = "100-499 Pieces US$5.00"
+    excerpt = keep_price_evidence("Technical details. " * 210 + " Reference FOB Price. " + quote)
+    assert quote in excerpt
+    factory = {"url": "https://supplier.example/product", "title": "Wall-mounted dispenser",
+               "excerpt": "Wall-mounted ABS dispenser", "_expiresAt": 60}
+    price_page = {**factory, "excerpt": excerpt, "_expiresAt": 80}
+    [merged] = merge_price_pages([factory], [price_page])
+    assert factory["excerpt"] in merged["excerpt"] and quote in merged["excerpt"]
+    assert merged["_expiresAt"] == 60
+
+
+def test_published_price_next_to_moq_is_not_a_quantity_tier():
+    quote = "US $128 / Piece. Min. Order: 100 Pieces"
+    page = {"title": "Mini PC", "excerpt": f"FOB Price: {quote}"}
+    assert price_terms(page, quote) == ("USD", 128, 128, "piece", None, None)
+
+
+def test_mini_pc_reference_requires_base_configuration_and_keeps_moq_separate():
+    brief = Brief(product="贴牌迷你主机", requirements="8 GB 内存、256 GB SSD", batchQty=20, unit="台")
+    prices = []
+    include_price_references(brief, set(), {}, prices)
+    assert [(p["low"], p["orderMinimum"], p["minQty"]) for p in prices] == [(128, 100, None), (250, 1, None)]
+    brief.requirements = "16 GB 内存、512 GB SSD"
+    other = []
+    include_price_references(brief, set(), {}, other)
+    assert not other

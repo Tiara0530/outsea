@@ -120,6 +120,9 @@ function renderSources() {
   marketList.replaceChildren();
   for (const price of marketPrices) renderPrice(marketList, [price], lastBrief, {market:true});
   market.hidden = !marketList.childElementCount;
+  market.querySelector('summary').textContent = '同类批发参考价'
+    + (marketPrices.length ? '（' + marketPrices.length + ' 条）' : '');
+  market.open = marketPrices.length > 0 && !suggestions.some(row => row.unitPrices?.length);
 }
 
 function updateNavigation() {
@@ -240,7 +243,7 @@ function renderPrice(parent, prices, brief, {market = false, conflict = false, c
   const options = (prices || []).filter(price => price && priceUnits[price.unit]
     && Number.isFinite(price.low) && Number.isFinite(price.high));
   if (!options.length) {
-    element('p', '参考单价待询', parent).className = 'signal';
+    element('p', '供应商单价待询', parent).className = 'signal';
     return;
   }
   const price = options.find(p => matchingTier(p, brief) && p.exactSpec)
@@ -249,11 +252,12 @@ function renderPrice(parent, prices, brief, {market = false, conflict = false, c
   const unit = matchingTier(price, brief) ? brief.unit : priceUnits[price.unit];
   const block = element('div', '', parent);
   block.className = 'unit-price';
-  element('small', market ? '批发市场样本' : '厂商公开参考单价', block);
+  element('small', market ? '批发市场样本' : '供应商公开参考单价', block);
   element('strong', formatRange(price) + ' / ' + unit, block);
   const tier = price.minQty == null ? '数量档未公开' : price.maxQty === price.minQty ? price.minQty + ' ' + unit
     : price.maxQty == null ? price.minQty + ' ' + unit + '起' : price.minQty + '–' + price.maxQty + ' ' + unit;
   const context = [tier];
+  if (price.orderMinimum) context.push('公开起订 ' + price.orderMinimum + ' ' + unit);
   if (!price.exactSpec || market) context.push('按原文规格参考');
   if (price.minQty && brief?.batchQty && !matchingTier(price, brief)) context.push('与本单数量档或单位不同');
   element('small', context.join(' · '), block);
@@ -648,7 +652,6 @@ async function searchFactories() {
   references = result.references || [];
   searchedPages = result.searchedPages || [];
   marketPrices = result.marketPrices || [];
-  renderSources();
   byId('query').placeholder = pendingQuestion || '继续调整数量或规格，也可以输入新的采购需求';
   byId('query').value = live ? '' : text;
   suggestions = result.candidates.filter(row => records.some(item => row.id === item.id));
@@ -667,6 +670,7 @@ async function searchFactories() {
       urls.add(factory.sourceUrl);
     }
   }
+  renderSources();
   render();
   const brief = result.brief;
   taskSummary(brief, previous);

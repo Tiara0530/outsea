@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 
 CURRENCIES = {
-    "US$": "USD", "USD": "USD", "CNY": "CNY", "RMB": "CNY", "人民币": "CNY", "元": "CNY",
+    "US$": "USD", "US $": "USD", "USD": "USD", "CNY": "CNY", "RMB": "CNY", "人民币": "CNY", "元": "CNY",
     "EUR": "EUR", "€": "EUR", "GBP": "GBP", "£": "GBP", "JPY": "JPY", "HKD": "HKD",
     "CAD": "CAD", "AUD": "AUD", "$": None,
 }
@@ -40,6 +40,24 @@ YUAN = re.compile(rf"(?<![a-z0-9.,])(?P<low>{NUMBER})(?:\s*{RANGE}\s*(?P<high>{N
 TABLE_ROW = re.compile(rf"(?P<qty>{COUNT})\s*\|?\s*\$(?P<unit>{NUMBER})\s*\|?\s*\$(?P<total>{NUMBER})")
 BULK_PRICE = re.compile(r"unit price|bulk|wholesale|\bFOB\b|批发|单价|阶梯价|出厂价", re.I)
 EXCLUDED = re.compile(r"samples? (?:price|fee)|shipping fee|deposit|retail price|starting (?:at|from)|样品价|样品费|定金|零售价|运费|起价|起$", re.I)
+MOQ_LABEL = r"\bMOQ\b|minimum order|min\.?\s+order|起订量?|起批量?"
+PRICE_CONTEXT = re.compile(r"reference FOB price|FOB price|all prices are in|unit price|阶梯价|批发价|出厂价|单价", re.I)
+
+
+def keep_price_evidence(excerpt):
+    """Retain explicit price sections that follow a long product description."""
+    head = excerpt[:2500]
+    extra = []
+    end = len(head)
+    for label in PRICE_CONTEXT.finditer(excerpt, max(0, end - 250)):
+        if len(extra) == 2:
+            break
+        if label.end() + 240 <= end:
+            continue
+        start = max(0, label.start() - 60)
+        end = label.end() + 420
+        extra.append(excerpt[start:end])
+    return "\n\n".join([head, *extra])
 
 
 def source_text(page):
@@ -79,9 +97,17 @@ def price_terms(page, quote):
     unit = fields.get("unit") or fields.get("each")
     tail = quote[:price.start()] + " " + quote[price.end():]
     tier = next(TIER.finditer(tail), None)
-    if tier and re.search(r"\bMOQ\b|minimum order|起订量?", tail, re.I):
+    if tier and re.search(MOQ_LABEL, tail, re.I):
         tier = None
-    if not (BULK_PRICE.search(quote + " " + page["title"]) or tier and (tier["max"] or tier["plus"] or tier["start"])):
+    # Search snippets can return a row separately from its price-table heading.
+    # Use only a nearby heading in the same source passage.
+    section = next((part for part in document.split("\n\n") if quote.casefold() in part.casefold()), "")
+    quote_start = section.casefold().find(quote.casefold())
+    prefix = section[max(0, quote_start - 100):quote_start]
+    if EXCLUDED.search(prefix) and not BULK_PRICE.search(quote):
+        return None
+    if not (BULK_PRICE.search(quote + " " + page["title"] + " " + prefix)
+            or tier and (tier["max"] or tier["plus"] or tier["start"])):
         return None
     if tier:
         tier_unit = UNITS[tier["unit"].lower()]
@@ -153,11 +179,12 @@ def include_price_references(brief, candidate_ids, supplier_prices, market_price
                 currency, low, high, unit, minimum, maximum = price_terms(page, quote)
                 tiers.append({"currency": currency, "low": float(low), "high": float(high), "unit": unit,
                               "minQty": minimum, "maxQty": maximum, "spec": listing["spec"], "evidence": quote,
-                              "exactSpec": False, "url": listing["url"], "checkedAt": listing["checkedAt"], "recorded": True})
+                              "exactSpec": False, "url": listing["url"], "checkedAt": listing["checkedAt"],
+                              "orderMinimum": listing.get("orderMinimum"), "recorded": True})
             if supplier in candidate_ids:
                 supplier_prices[supplier] = tiers
             elif not any(record["url"] == page["url"] for record in market_prices):
                 quantity = brief.batchQty or 0
-                best = next((tier for tier in tiers if tier["minQty"] <= quantity
+                best = next((tier for tier in tiers if tier["minQty"] is not None and tier["minQty"] <= quantity
                              and (tier["maxQty"] is None or quantity <= tier["maxQty"])), tiers[0])
                 market_prices.append(best)

@@ -14,6 +14,42 @@
     ]
   },
   {
+    "terms": ["(?<![A-Z0-9])ESP32-WROOM-32E-N4(?![A-Z0-9-])"],
+    "roles": [null, "distributor"],
+    "listings": [
+      {
+        "supplier": "public-digikey",
+        "url": "https://www.digikey.com/en/products/detail/schtoeta-engineering-limited/ESP32-WROOM-32E-N4/11613125",
+        "spec": "Espressif ESP32-WROOM-32E-N4，剪切带包装（DigiKey 美国站）",
+        "checkedAt": "2026-12-06",
+        "excerpt": "All prices are in USD. Quantity | Unit Price | Ext Price.",
+        "tiers": ["10 | $4.31400 | $43.14", "25 | $4.08000 | $102.00", "100 | $3.75850 | $375.85", "250 | $3.56568 | $891.42"]
+      }
+    ]
+  },
+  {
+    "terms": ["迷你主机|mini[ ]*pc", "(?<![0-9])8[ ]*(?:GB|G)|(?<![0-9])8[ ]*[+][ ]*256", "(?<![0-9])256[ ]*(?:GB|G)|(?<![0-9])8[ ]*[+][ ]*256"],
+    "roles": [null, "manufacturer", "oem", "distributor"],
+    "listings": [
+      {
+        "url": "https://mekotronics.en.made-in-china.com/product-group/CqZtONmbQPVB/X86-PC-catalog-1.html",
+        "spec": "Mekotronics N100 迷你主机，8 GB 内存、256 GB 存储（公开目录 FOB，贴牌费用待询）",
+        "checkedAt": "2026-12-06",
+        "excerpt": "FOB Price: US $128 / Piece. Min. Order: 100 Pieces",
+        "orderMinimum": 100,
+        "tiers": ["FOB Price: US $128 / Piece"]
+      },
+      {
+        "url": "https://windro.en.made-in-china.com/product-group/bMqfciCoZHAY/MINI-PC-catalog-1.html",
+        "spec": "Windro N100 无风扇工控迷你主机，8 GB 内存、256 GB SSD（公开目录 FOB，贴牌费用待询）",
+        "checkedAt": "2026-12-06",
+        "excerpt": "FOB Price: US $250 / Pieces. Min. Order: 1 Pieces",
+        "orderMinimum": 1,
+        "tiers": ["FOB Price: US $250 / Pieces"]
+      }
+    ]
+  },
+  {
     "terms": ["皂液器|给皂器|soap dispenser", "壁挂|wall[- ]mount"],
     "roles": [null, "manufacturer", "oem", "distributor"],
     "listings": [
